@@ -10,7 +10,8 @@ async function refresh(){
  $('total').textContent=sales.length;$('count').textContent=catalog.length;$('orders').textContent=catalog.filter(low).length;$('empty').textContent=tasks().length
 }
 const active=()=>catalog.filter(p=>p.active),get=id=>catalog.find(p=>p.id==id)
-function display(t,h){stopCamera();$('title').textContent=t;content.innerHTML=h;if(!panel.open)panel.showModal();panel.scrollTop=0}
+panel.addEventListener('close',stopCamera);
+function display(t,h){stopCamera();$('title').textContent=t;content.innerHTML=h;panel.openPage();panel.scrollTop=0}
 function rows(a,kind='detail'){return a.map(p=>btn(kind+':'+p.id,'<span>'+esc(p.sku)+' · '+esc(p.name)+' · '+esc(p.bar)+'<small>'+esc(p.brand)+' · '+esc(p.supplier)+'<br>'+qty(p.stock)+' '+esc(p.unit)+' · Disponible '+qty(p.available)+' · '+money(p.price)+(p.minimum===null?' · Sin mínimo':' · Mín. '+p.minimum+' · Faltan '+Math.max(0,p.minimum-p.stock))+'</small></span>')).join('')||empty}
 function find(mode){
  display(mode==='stock'?'Existencias por producto':titles[mode]||'Buscar producto','<input id="q" placeholder="'+(mode==='stock'?'BUSCAR PRODUCTO POR SKU':'BUSCAR POR SKU O DESCRIPCIÓN')+'"><div id="hits"></div>')
@@ -54,7 +55,7 @@ async function run(k){
  if(op==='camera'){$('cam').style.display='block';return camera()}
  if(op==='pause'){stopCamera();$('cam').style.display='none';return}
  if(op==='add'){
- const n=prompt('Cantidad total · disponible '+p.available,basket[id]||1)
+ const n=await AurisUI.prompt('Cantidad total · disponible '+p.available,basket[id]||1)
  if(n===null)return
  if(!(+n>0&&+n<=p.available))throw Error('Cantidad inválida o sin stock')
  basket[id]=+n;draw();return}
@@ -69,15 +70,15 @@ async function run(k){
  $('q').oninput=()=>{$('hits').innerHTML=meta.rows.filter(t=>t.kind==='venta'&&(t.number+' '+t.status).toLowerCase().includes($('q').value.toLowerCase())).map(t=>btn('ticket:'+t.id,t.number+' · '+t.status+' · '+money(t.data.total))).join('')||empty};$('q').oninput();return}
  if(op==='ticket')return receipt(meta.rows.find(t=>t.id==id))
  if(['pay','cancel'].includes(op)){
- if(!confirm(op==='pay'?'¿Confirmar pago recibido?':'¿Anular voucher?'))return
+ if(!await AurisUI.confirm(op==='pay'?'¿Confirmar pago recibido?':'¿Anular voucher?'))return
  let t=await api(op,{id,method:arg});await sync();return receipt(t)}
- if(op==='discard'){if(confirm('¿Descartar el envío local? Comprueba primero si el voucher ya figura en caja.')){localStorage.setItem(queueKey(),JSON.stringify(queue().filter(x=>x.key!==id)));$('empty').textContent=tasks().length;return run('pending')}return}
+ if(op==='discard'){if(await AurisUI.confirm('¿Descartar el envío local? Comprueba primero si el voucher ya figura en caja.')){localStorage.setItem(queueKey(),JSON.stringify(queue().filter(x=>x.key!==id)));$('empty').textContent=tasks().length;return run('pending')}return}
  if(op==='localqueue')return display('Envíos locales','<button data-a="retry" class="print">Reintentar envío</button>'+queue().map(x=>'<p>Voucher · '+esc(x.date)+' · '+esc(x.key)+' · '+x.items.length+' líneas · Sin sincronizar · '+esc(x.error||'')+'</p>'+btn('discard:'+x.key,'Descartar solicitud local')).join('')||empty)
  if(op==='detail')return display(p.name,'<p>SKU '+esc(p.sku)+' · Código '+esc(p.bar)+'</p><p>'+esc(p.family)+' · '+esc(p.brand)+' · '+esc(p.supplier)+'</p><p>Registro '+fmt(p.created)+'</p><p>Stock '+p.stock+' '+esc(p.unit)+' · Reservado '+p.reserved+' · Disponible '+p.available+' · Mínimo '+(p.minimum??'sin configurar')+' · '+(p.active?'Activo':'Inactivo')+'</p><p>Último movimiento '+esc(p.last)+'</p><p>Precio '+money(p.price)+'</p>'+(meta.admin?'<p>Costo '+money(p.cost)+'</p>'+btn('adjust:'+id,'Ajustar')+btn('minimum:'+id,'Configurar mínimo'):''))
  if(['adjust','minimum'].includes(op)){
- let v=prompt(op==='adjust'?'Conteo físico. Registrado: '+p.stock:'Mínimo');if(v===null||!v.trim())return
- let reason=op==='adjust'?prompt('Motivo del ajuste'):'Mínimo'
- if(!reason||!confirm((op==='adjust'?'Diferencia '+(+v-p.stock):'Mínimo '+v)+' · ¿Confirmar?'))return
+ let v=await AurisUI.prompt(op==='adjust'?'Conteo físico. Registrado: '+p.stock:'Mínimo');if(v===null||!v.trim())return
+ let reason=op==='adjust'?await AurisUI.prompt('Motivo del ajuste'):'Mínimo'
+ if(!reason||!await AurisUI.confirm((op==='adjust'?'Diferencia '+(+v-p.stock):'Mínimo '+v)+' · ¿Confirmar?'))return
  await api(op,{key:crypto.randomUUID(),id,count:v,minimum:v,before:p.stock,reason});await sync();return run('detail:'+id)}
  if(op==='report')return reports(id)
  if(op==='inventory'){
@@ -110,15 +111,15 @@ async function run(k){
  let raw=await new Promise(r=>{let f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(file)})
  let a=await call('batch',[id,raw]),bad=a.filter(x=>x.errors.length),sum=f=>a.reduce((s,x)=>s+x[f],0),key=crypto.randomUUID()
  $('preview').innerHTML='<p>'+a.length+' filas · '+(a.length-bad.length)+' válidas · '+bad.length+' con errores · '+bad.filter(x=>x.errors.join().includes('Duplicado')).length+' duplicadas</p><p>'+sum('n')+' unidades · Neto '+money(sum('net'))+' · IVA '+money(sum('iva'))+' · Total '+money(sum('total'))+'</p>'+a.map(x=>'<p>'+x.row+' · '+esc(x.sku)+' · '+esc(x.name)+' · '+money(x.total)+' '+esc(x.errors.join(', '))+'</p>').join('')+(bad.length?'':'<button class="print" id="commit">Confirmar importación</button>')
- if(!bad.length)$('commit').onclick=async function(){if(!confirm('¿Registrar este lote?'))return;this.disabled=true;try{await call('batch',[id,raw,true,key]);await sync();display('Importación registrada',a.length+' filas registradas')}catch(e){alert(e.message)}}}
+ if(!bad.length)$('commit').onclick=async function(){if(!await AurisUI.confirm('¿Registrar este lote?'))return;this.disabled=true;try{await call('batch',[id,raw,true,key]);await sync();display('Importación registrada',a.length+' filas registradas')}catch(e){AurisUI.notice(e.message)}}}
 }
 function save(blob,name){let a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
-function paper(){let s=$('printformat')||document.head.appendChild(document.createElement('style'));s.id='printformat';s.textContent='@media print{dialog[open]{width:'+ (localStorage.paper==='58mm'?'58mm':'80mm')+'!important}}'}
+function paper(){let s=$('printformat')||document.head.appendChild(document.createElement('style'));s.id='printformat';s.textContent='@media print{#panel:not([hidden]){width:'+ (localStorage.paper==='58mm'?'58mm':'80mm')+'!important}}'}
 paper()
 document.addEventListener('click',async e=>{
  let b=e.target.closest('[data-a]');if(!b)return
  e.preventDefault();if(lock)return;lock=true
- try{await run(b.dataset.a)}catch(err){alert(err.message)}finally{lock=false}
+ try{await run(b.dataset.a)}catch(err){AurisUI.notice(err.message)}finally{lock=false}
 })
 
 
@@ -161,8 +162,8 @@ async function operation(op,id){
  display('Rotación · últimos 30 días',active().sort((a,b)=>(sums[a.id]||0)-(sums[b.id]||0)).map(p=>btn('detail:'+p.id,esc(p.name)+' · '+(sums[p.id]||0)+' '+esc(p.unit))).join('')||empty);return}
  if(op==='mixed'){
  const t=meta.rows.find(t=>t.id==id),[a,b]=meta.methods
- let n=Number(prompt('Monto en '+a.name+' · Total '+money(t.data.total)))
+ let n=Number(await AurisUI.prompt('Monto en '+a.name+' · Total '+money(t.data.total)))
  if(!(n>0&&n<t.data.total&&Number.isInteger(n)))return
- if(!confirm(a.name+' '+money(n)+' + '+b.name+' '+money(t.data.total-n)+' ¿Pago recibido?'))return
+ if(!await AurisUI.confirm(a.name+' '+money(n)+' + '+b.name+' '+money(t.data.total-n)+' ¿Pago recibido?'))return
  let r=await api('pay',{id,parts:[{method:a.id,amount:n},{method:b.id,amount:t.data.total-n}]});await sync();receipt(r)}
 }

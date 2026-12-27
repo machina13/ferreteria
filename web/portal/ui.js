@@ -37,7 +37,7 @@ async function sync(){
  }catch(e){console.warn(e.message);$('state').className='';$('state').textContent=navigator.onLine?'Sin actualizar':'Sin conexión';$('when').textContent='Reintenta sincronizar'}
  finally{loading=false;$('refresh').disabled=false}
 }
-$('refresh').onclick=async()=>{try{await flush();await sync()}catch(e){alert(e.message)}}
+$('refresh').onclick=async()=>{try{await flush();await sync()}catch(e){AurisUI.notice(e.message)}}
 window.addEventListener('pageshow',sync)
 window.addEventListener('online',sync)
 window.addEventListener('offline',()=>{$('state').className='';$('state').textContent='Sin conexión'})

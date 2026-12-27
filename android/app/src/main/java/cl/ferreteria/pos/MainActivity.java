@@ -63,8 +63,8 @@ public class MainActivity extends Activity {
        String raw=Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
        pos.evaluateJavascript("window.fileReply("+JSONObject.quote(raw)+")",null);
       }
-     }else{try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){out.write(Base64.decode(exportData,Base64.DEFAULT));}Toast.makeText(this,"Archivo guardado",0).show();}
-    }catch(Exception ex){Toast.makeText(this,"No se pudo procesar el archivo",1).show();}
+     }else{try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){out.write(Base64.decode(exportData,Base64.DEFAULT));}notice("Archivo guardado");}
+    }catch(Exception ex){notice("No se pudo procesar el archivo");}
    }
    return;
   }
@@ -229,11 +229,12 @@ public class MainActivity extends Activity {
   try{return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).getEncoded();}finally{spec.clearPassword();}
  }
  static byte[] escpos(String text,boolean cut,int copies)throws IOException{return EscPos.encode(text,cut,copies);}
- void printReply(String val){runOnUiThread(()->Toast.makeText(this,val,Toast.LENGTH_LONG).show());}
+ void notice(String val){runOnUiThread(()->{if(pos!=null)pos.evaluateJavascript("window.AurisUI && AurisUI.notice("+JSONObject.quote(val)+")",null);else Toast.makeText(this,val,Toast.LENGTH_LONG).show();});}
+ void printReply(String val){notice(val);}
  void reply(String id,String content,String error){
   runOnUiThread(()->{if(pos!=null)pos.evaluateJavascript("window.rpcReply("+id+","+JSONObject.quote(content==null?"":content)+","+JSONObject.quote(error==null?"":error)+")",null);});
  }
- void offlineNotice(){Toast.makeText(this,"Offline manual activo. Vuelve a conexión desde Inicio.",Toast.LENGTH_LONG).show();}
+ void offlineNotice(){notice("Offline manual activo. Vuelve a conexión desde Inicio.");}
  void openOnline(){
   if("offline".equals(mode)){offlineNotice();return;}
   if(opening)return;
@@ -252,7 +253,7 @@ public class MainActivity extends Activity {
      String cookie=CookieManager.getInstance().getCookie(origin);
      web.loadUrl(cookie!=null&&cookie.contains("session_id=")?origin+"odoo/buin":origin+"web/login?redirect=/odoo/buin&mobile="+System.currentTimeMillis());
     });
-   }catch(Exception ex){runOnUiThread(()->{opening=false;Toast.makeText(this,"Odoo no disponible. La caja local sigue operativa.",Toast.LENGTH_LONG).show();});}
+   }catch(Exception ex){runOnUiThread(()->{opening=false;notice("Odoo no disponible. La caja local sigue operativa.");});}
   });
  }
  protected void onStop(){super.onStop();if(!locked&&!externalActivity){root.setVisibility(4);locked=true;}}
@@ -285,5 +286,5 @@ public class MainActivity extends Activity {
   });return w;
  }
  public void onRequestPermissionsResult(int n,String[] p,int[] g){if(n==7&&camera!=null){if(g.length>0&&g[0]==0)camera.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});else camera.deny();camera=null;}}
- public void onBackPressed(){if(web.getVisibility()==0)root.getChildAt(0).performClick();else if(pos!=null)pos.evaluateJavascript("document.querySelector('dialog').open?(document.querySelector('dialog').close(),true):false",v->{if("false".equals(v))moveTaskToBack(true);});}
+ public void onBackPressed(){if(web.getVisibility()==0)root.getChildAt(0).performClick();else if(pos!=null)pos.evaluateJavascript("window.AurisUI ? AurisUI.back() : false",v->{if("false".equals(v))moveTaskToBack(true);});}
 }

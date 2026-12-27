@@ -7,9 +7,10 @@ function put(k,v){storage.set(k,JSON.stringify(v))}
 let context;
 function load(){
  const elems={},calls=[],alerts=[],timers=[],listeners={};
- function el(id){return elems[id]??=( {id,value:'',innerHTML:'',textContent:'',hidden:false,disabled:false,open:false,dataset:{},setAttribute(k,v){this[k]=v},showModal(){this.open=true},close(){this.open=false;if(this.onclose)this.onclose()},appendChild(){}} )}
+ function el(id){return elems[id]??=( {id,value:'',innerHTML:'',textContent:'',hidden:false,disabled:false,open:false,dataset:{},setAttribute(k,v){this[k]=v},openPage(){this.open=true},close(){this.open=false;if(this.onclose)this.onclose()},appendChild(){}} )}
  context=vm.createContext({document:{getElementById:el,querySelectorAll:()=>[]},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},console,crypto,TextEncoder,Date,JSON,Intl,Map,Set,Number,Array,Object,String,Promise,Error,setTimeout,clearTimeout,setInterval:f=>timers.push(f),addEventListener:(n,f)=>listeners[n]=f,prompt:()=> '654321',confirm:()=>true,alert:m=>alerts.push(m),calls,alerts,timers,listeners});
  context.window=context;
+ context.AurisUI={notice:m=>alerts.push(m),confirm:async()=>context.accept!==false,prompt:async()=> '654321'};
  context.Caja={
   read:()=>JSON.stringify(get('db',{})),save:s=>put('db',JSON.parse(s)),mode:()=>get('mode','public'),previousMode:()=>get('previous','public'),
   select(v){if(!['public','local','offline'].includes(v))return false;if(v!=='offline')put('previous',v);else if(this.mode()!=='offline')put('previous',this.mode());put('mode',v);return true},
@@ -41,21 +42,22 @@ const js=s=>vm.runInContext(s,context);
 async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(r=>setTimeout(r,10))}throw Error('timeout: '+s)}
 (async()=>{
  load();await wait("!busy&&msg==='Conectado'&&unlocked");
- assert.equal(js('VERSION'),'0.5.0');
- js("$('offlineToggle').onclick()");assert.equal(js("$('state').textContent"),'Offline manual');assert.equal(js("$('connection').value"),'offline');assert(js("$('refresh').disabled"));
- js("window.baseline=calls.length;listeners.online();timers.forEach(f=>f());shop();$('q').value='F001';list();add(1,1);issue();payForm();payCommit();confirmDelivery()");
+ assert.equal(js('VERSION'),'0.5.1');
+ await js("$('offlineToggle').onclick()");assert.equal(js("$('state').textContent"),'Offline manual');assert.equal(js("$('connection').value"),'offline');assert(js("$('refresh').disabled"));
+ await js("shop();$('q').value='F001';list();add(1,1);window.accept=false;issue()");assert(js("pending().length===0&&Object.keys(cart).length===1"));js("window.accept=true;cart={};");
+ await js("window.baseline=calls.length;listeners.online();timers.forEach(f=>f());shop();$('q').value='F001';list();add(1,1);(async()=>{await issue();payForm();await payCommit();await confirmDelivery()})()");
  assert(js("pending().length===3&&project()[0].stock===6&&calls.length===baseline"));
  assert(js("ticketByKey(currentTicket).status==='Pago por sincronizar'&&ticketByKey(currentTicket).delivery.local"));
  const keys=JSON.stringify(js("pending().map(x=>x.d.key)"));
  console.log("PASS: manual offline, no RPC on online event or timer, voucher + pay + delivery, stock 7 to 6");
  load();assert(js("!unlocked&&calls.length===0&&pending().length===3&&Caja.mode()==='offline'"));assert.equal(JSON.stringify(js("pending().map(x=>x.d.key)")),keys);
- js("$('refresh').onclick()");assert(js("unlocked&&calls.length===0"));
- js("$('offlineToggle').onclick()");await wait("!busy&&pending().length===0&&msg==='Conectado'");
+ await js("$('refresh').onclick()");assert(js("unlocked&&calls.length===0"));
+ await js("$('offlineToggle').onclick()");await wait("!busy&&pending().length===0&&msg==='Conectado'");
  assert(js("Caja.mode()==='public'&&project()[0].stock===6&&calls.filter(c=>c[0]==='mobile_sale').length===1&&calls.filter(c=>c[0]==='mobile_apply').length===2"));
  console.log("PASS: restart persisted mode and UUIDs; resume sent exactly 3 events and reconciled stock (simulated server)");
- js("changeConnection('local')");await wait("!busy&&msg==='Conectado'");
- js("changeConnection('offline')");assert(js("Caja.mode()==='offline'&&Caja.previousMode()==='local'"));
- js("$('offlineToggle').onclick()");await wait("!busy&&msg==='Conectado'");assert(js("Caja.mode()==='local'"));
+ await js("changeConnection('local')");await wait("!busy&&msg==='Conectado'");
+ await js("changeConnection('offline')");assert(js("Caja.mode()==='offline'&&Caja.previousMode()==='local'"));
+ await js("$('offlineToggle').onclick()");await wait("!busy&&msg==='Conectado'");assert(js("Caja.mode()==='local'"));
  console.log("PASS: restores previous LAN profile");
  process.exit(0)
 })().catch(e=>{console.error(e);process.exit(1)})

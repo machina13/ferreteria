@@ -2,8 +2,8 @@ const content=$('content'),panel=$('panel')
 $('close').onclick=()=>panel.close()
 const titles={buscar:'Buscar producto',precio:'Consultar precio',stock:'Consultar stock',ventas:'Mis ventas',voucher:'Reimprimir voucher',ayuda:'Ayuda',mas:'Más opciones'}
 function show(mode){
- if(mode==='inicio'){scrollTo({top:0,behavior:'smooth'});sync();return}
- $('title').textContent=titles[mode];if(!panel.open)panel.showModal()
+ if(mode==='inicio'){panel.close();sync();return}
+ $('title').textContent=titles[mode];panel.openPage()
  panel.scrollTop=0
  if(['buscar','precio','stock'].includes(mode)){
  content.innerHTML='<input type="search" id="filter" placeholder="Nombre, código o código de barras" aria-label="Buscar producto"><div id="list"></div>'

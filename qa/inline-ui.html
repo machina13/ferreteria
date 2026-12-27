@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>QA inline UI</title>
+<link rel="stylesheet" href="../android/app/src/main/assets/ui.css">
+<div id="inline-notice" hidden role="alert"></div><section id="inline-action" hidden></section>
+<main><button id="home-action">Inicio</button></main>
+<section id="panel" hidden><div class="bar"><h2>Venta</h2></div><div id="content">Carrito</div></section><nav></nav>
+<pre id="result">PENDING</pre>
+<script src="../android/app/src/main/assets/inline-ui.js"></script>
+<script>
+(async()=>{
+ const el=id=>document.getElementById(id), panel=el('panel'),home=document.querySelector('main'), box=el('inline-action');
+ const assert=(x,m)=>{if(!x)throw Error(m)};
+ panel.openPage();assert(panel.open&&home.hidden,'navegación');assert(getComputedStyle(panel).position==='static','panel normal');assert(!document.querySelector('dialog'),'sin dialog');
+ let p=AurisUI.confirm('Cobrar');assert(!box.hidden&&panel.inert,'confirmación integrada');box.querySelector('.inline-cancel').click();assert(!await p&&box.hidden&&!panel.inert,'cancelación');
+ p=AurisUI.confirm('Cobrar');box.querySelector('.inline-ok').click();assert(await p===true,'confirmación');
+ p=AurisUI.prompt('PIN','',true);let input=box.querySelector('input');assert(input.type==='password','PIN enmascarado');input.value='123456';box.querySelector('.inline-ok').click();assert(await p==='123456','entrada');
+ p=AurisUI.confirm('Salir');assert(AurisUI.back(),'retroceso');assert(!await p,'retroceso cancela');
+ AurisUI.notice('<b>prueba</b>');assert(!el('inline-notice').hidden&&!el('inline-notice').querySelector('b'),'aviso texto seguro');el('inline-notice').querySelector('button').click();assert(el('inline-notice').hidden,'aviso cerrar');
+ assert(AurisUI.back()&&home.hidden===false&&!panel.open,'retorno');
+ el('result').textContent='PASS: navegación, confirmación, cancelación, PIN, avisos y retroceso';
+})().catch(e=>document.getElementById('result').textContent='FAIL: '+e.message);
+</script>
