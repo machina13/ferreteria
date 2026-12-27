@@ -1,0 +1,27 @@
+html.buin-login body{background:#eef4fa!important;color:#101e34;font-family:system-ui,sans-serif}
+.buin-login main:before{content:"Ferretería Buin";display:block;color:white;background:linear-gradient(105deg,#074c86,#086aa5);padding:14px max(16px,calc(50% - 352px));font:bold 16px system-ui;border-bottom:5px solid #ff8700}
+.buin-login main .container.py-5{padding:clamp(22px,7vh,80px) 12px!important}
+.buin-login .o_database_list{max-width:420px!important;border-radius:23px!important;background:white!important;box-shadow:0 12px 36px #163d7217;overflow:hidden}
+.buin-login .card-body{padding:clamp(18px,5vw,28px)!important}
+.buin-login .card-body>.text-center:first-child{border:0!important;margin:0 0 22px!important;padding:0!important;text-align:left!important}
+.buin-login .card-body>.text-center:first-child img{display:none}
+.buin-login .card-body>.text-center:first-child:before{content:"";display:block;background:url('/buin/banner.svg') center/cover no-repeat;aspect-ratio:720/210;border-radius:15px;margin-bottom:22px}
+.buin-login .card-body>.text-center:first-child:after{content:"Iniciar sesión";font:bold 24px system-ui;color:#101e34}
+.buin-login .form-label{font:bold 14px system-ui}
+.buin-login .form-control,.buin-login .o_show_password{background:#f6f9fd!important;border-color:#d8e3ef!important;color:#132741;font:16px system-ui;min-height:50px}
+.buin-login .field-login input{border-radius:13px}
+.buin-login #password{border-radius:13px 0 0 13px}
+.buin-login .o_show_password{border-radius:0 13px 13px 0;padding:0 14px;color:#075795}
+.buin-login .form-control:focus{box-shadow:0 0 0 3px #076aa530;border-color:#076aa5!important}
+.buin-login .oe_login_buttons{padding-top:6px!important}
+.buin-login .oe_login_buttons button[type=submit],.pos .pay-button.btn-primary,.pos .pay-order-button,.pos .open-register-btn,.open-register-btn.btn{background:linear-gradient(110deg,#ff9500,#f36000)!important;border:0!important;color:white!important;box-shadow:0 7px 16px #ef800028;font-weight:750!important;border-radius:15px!important}
+.buin-login .oe_login_buttons button[type=submit]{min-height:54px;font:18px system-ui}
+.buin-login .o_login_auth,.buin-login .oe_login_buttons .position-relative,.buin-login .card-body>.text-center.small{display:none!important}
+.buin-login .oe_login_form:after{content:"Ferretería Buin  ·  DEMO";display:block;text-align:center;font-size:12px;letter-spacing:.6px;color:#536a84;margin-top:24px}
+.pos .pos-topheader,.pos-topheader.bg-view{background:linear-gradient(105deg,#074c86,#086aa5)!important;border-bottom:4px solid #ff8700!important}
+.pos .product-screen,.pos .product-list,.pos .login-screen,.pos .products-widget{background-color:#eef4fa!important}
+.pos .product,.pos .product-card{border-radius:15px!important;box-shadow:0 3px 8px #153e7510;border:1px solid #dfe9f3!important}
+.pos .btn-primary,.pos .btn-switchpane.btn-secondary{--btn-bg:#075795;--btn-border-color:#075795;--btn-color:white;--btn-hover-bg:#054679;--btn-hover-color:white;border-radius:12px}
+.pos .btn-switchpane.btn-secondary{background:#075795;color:white}
+.pos .product-name{color:#10203a;font-weight:650}
+.pos .pos-topheader .btn{border-radius:10px}

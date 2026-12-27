@@ -1,0 +1,18 @@
+<!doctype html><html lang="es-CL"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#065694"><title>Ferretería Buin · Caja</title><link rel="manifest" href="/web/manifest.webmanifest"><link rel="stylesheet" href="/buin/ui.css"><body>
+<header><div><b>AURIS SPA · Ferretería Buin</b><small>DEMO</small></div></header>
+<main>
+<section class="card top"><div><strong id="hello">Ferretería Buin</strong><span id="who">Cargando sesión…</span></div><div><b id="state">Conectando…</b><a class="pill" href="/web/session/logout?redirect=/web/login">Salir</a></div><span id="when" role="status">Consultando Odoo…</span><button id="refresh">Actualizar</button></section>
+<a class="sell" href="#venta" data-a="sell"><i data-icon="cart"></i><div>Nueva venta (POS)<small>Escanea, busca y vende productos</small></div><b>›</b></a>
+<div class="grid">
+<button data-a="buscar"><i data-icon="barcode"></i>Buscar producto</button>
+<button data-a="precio"><i data-icon="tag"></i>Consultar precio</button>
+<button data-a="stock"><i data-icon="box"></i>Consultar stock</button>
+<button data-page="voucher"><i data-icon="receipt"></i>Reimprimir<br>voucher</button>
+<button data-page="ventas"><i data-icon="sales"></i>Mis ventas</button>
+<button data-page="ayuda"><i data-icon="help"></i>Ayuda</button></div>
+<img src="/buin/banner.svg" width="720" height="210" alt="Ferretería Buin · Punto de venta">
+<section class="card summary"><h2>Resumen del negocio</h2><div class="stats"><div role="button" tabindex="0" data-a="history"><b id="total">—</b>Ventas</div><div role="button" tabindex="0" data-a="all"><b id="count">—</b>Productos registrados</div><div role="button" tabindex="0" data-a="low"><b id="orders">—</b>Stock bajo</div><div role="button" tabindex="0" data-a="pending"><b id="empty">—</b>Operaciones pendientes</div></div></section>
+</main>
+<nav><button data-page="inicio"><i data-icon="home"></i>Inicio</button><a href="#venta" data-a="sell"><i data-icon="cart"></i>Venta</a><button data-a="buscar"><i data-icon="search"></i>Buscar</button><button data-page="ventas"><i data-icon="receipt"></i>Mis ventas</button><button data-a="panel"><i data-icon="menu"></i>Panel de control</button></nav>
+<dialog id="panel"><div class="bar"><h2 id="title"></h2><button id="close" aria-label="Cerrar">×</button></div><div id="content"></div></dialog>
+<script src="/buin/core.js?v=1"></script><script src="/buin/actions.js?v=30"></script><script src="/buin/local.js?v=1"></script></body></html>

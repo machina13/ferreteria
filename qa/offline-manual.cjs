@@ -1,0 +1,61 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),crypto=require('crypto').webcrypto;
+const src=fs.readFileSync(require('path').join(__dirname,'../android/app/src/main/assets/app.js'),'utf8');
+const storage=new Map();
+const initial={uid:6,name:'Caja QA aislada',cash:true,admin:false,products:[{id:1,name:'Martillo',sku:'F001',bar:'F001',stock:7,available:7,gross:7990,price:7990,net:7990,cost:3000,active:true,minimum:2}],tickets:[],methods:[{id:1,name:'Efectivo',cash:true}],rows:[],ops:[],archives:{}};
+function get(k,d){return JSON.parse(storage.get(k)||JSON.stringify(d))}
+function put(k,v){storage.set(k,JSON.stringify(v))}
+let context;
+function load(){
+ const elems={},calls=[],alerts=[],timers=[],listeners={};
+ function el(id){return elems[id]??=( {id,value:'',innerHTML:'',textContent:'',hidden:false,disabled:false,open:false,dataset:{},setAttribute(k,v){this[k]=v},showModal(){this.open=true},close(){this.open=false;if(this.onclose)this.onclose()},appendChild(){}} )}
+ context=vm.createContext({document:{getElementById:el,querySelectorAll:()=>[]},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},console,crypto,TextEncoder,Date,JSON,Intl,Map,Set,Number,Array,Object,String,Promise,Error,setTimeout,clearTimeout,setInterval:f=>timers.push(f),addEventListener:(n,f)=>listeners[n]=f,prompt:()=> '654321',confirm:()=>true,alert:m=>alerts.push(m),calls,alerts,timers,listeners});
+ context.window=context;
+ context.Caja={
+  read:()=>JSON.stringify(get('db',{})),save:s=>put('db',JSON.parse(s)),mode:()=>get('mode','public'),previousMode:()=>get('previous','public'),
+  select(v){if(!['public','local','offline'].includes(v))return false;if(v!=='offline')put('previous',v);else if(this.mode()!=='offline')put('previous',this.mode());put('mode',v);return true},
+  hasPin:()=>get('hasPin',false),pin:(u,p,c)=>{if(c)put('hasPin',true);return p==='654321'},
+  rpc(id,s){
+   const [op,d]=JSON.parse(s).params.args;calls.push([op,d]);assert.notEqual(this.mode(),'offline','unexpected RPC during manual offline');
+   let snap=get('snapshot',initial),answer;
+   if(op==='mobile_snapshot')answer=snap;
+   else{
+    if(op==='mobile_sale'){
+     const lines=d.items.map(i=>({...i,total:i.gross*i.qty,net:i.net*i.qty}));
+     snap.tickets.push({key:d.key,number:'QA-VOUCHER',original:d.created,by:snap.name,status:'Pendiente de pago',data:{lines,total:7990,net:7990}});
+     snap.products[0].available--;
+    }
+    if(op==='mobile_apply'){
+     const t=snap.tickets.find(t=>t.key===d.data.ticket);
+     if(d.kind==='pay'){t.status='Pagado';t.data.method='Efectivo';snap.products[0].stock--}
+     if(d.kind==='deliver')t.data.delivery={by:snap.name,date:d.created};
+    }
+    put('snapshot',snap);answer={number:'QA-'+d.key,status:'OK'}
+   }
+   setTimeout(()=>context.rpcReply(Number(id),JSON.stringify({result:answer}),''),1);
+  },
+  version:()=>calls.push(['version']),online:()=>calls.push(['online'])
+ };
+ vm.runInContext(src,context);
+}
+const js=s=>vm.runInContext(s,context);
+async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(r=>setTimeout(r,10))}throw Error('timeout: '+s)}
+(async()=>{
+ load();await wait("!busy&&msg==='Conectado'&&unlocked");
+ assert.equal(js('VERSION'),'0.5.0');
+ js("$('offlineToggle').onclick()");assert.equal(js("$('state').textContent"),'Offline manual');assert.equal(js("$('connection').value"),'offline');assert(js("$('refresh').disabled"));
+ js("window.baseline=calls.length;listeners.online();timers.forEach(f=>f());shop();$('q').value='F001';list();add(1,1);issue();payForm();payCommit();confirmDelivery()");
+ assert(js("pending().length===3&&project()[0].stock===6&&calls.length===baseline"));
+ assert(js("ticketByKey(currentTicket).status==='Pago por sincronizar'&&ticketByKey(currentTicket).delivery.local"));
+ const keys=JSON.stringify(js("pending().map(x=>x.d.key)"));
+ console.log("PASS: manual offline, no RPC on online event or timer, voucher + pay + delivery, stock 7 to 6");
+ load();assert(js("!unlocked&&calls.length===0&&pending().length===3&&Caja.mode()==='offline'"));assert.equal(JSON.stringify(js("pending().map(x=>x.d.key)")),keys);
+ js("$('refresh').onclick()");assert(js("unlocked&&calls.length===0"));
+ js("$('offlineToggle').onclick()");await wait("!busy&&pending().length===0&&msg==='Conectado'");
+ assert(js("Caja.mode()==='public'&&project()[0].stock===6&&calls.filter(c=>c[0]==='mobile_sale').length===1&&calls.filter(c=>c[0]==='mobile_apply').length===2"));
+ console.log("PASS: restart persisted mode and UUIDs; resume sent exactly 3 events and reconciled stock (simulated server)");
+ js("changeConnection('local')");await wait("!busy&&msg==='Conectado'");
+ js("changeConnection('offline')");assert(js("Caja.mode()==='offline'&&Caja.previousMode()==='local'"));
+ js("$('offlineToggle').onclick()");await wait("!busy&&msg==='Conectado'");assert(js("Caja.mode()==='local'"));
+ console.log("PASS: restores previous LAN profile");
+ process.exit(0)
+})().catch(e=>{console.error(e);process.exit(1)})
