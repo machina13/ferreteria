@@ -1,0 +1,12 @@
+function marginQuote(cost,rate,method,tax){
+ if(![cost,rate,tax].every(Number.isFinite)||cost<0||rate<0||tax<0||tax>100||!['markup','margin'].includes(method)||(method==='margin'&&rate>=100))return null;
+ const net=method==='margin'?cost/(1-rate/100):cost*(1+rate/100);
+ return {net,tax:net*tax/100,total:net*(1+tax/100),markup:cost?((net-cost)/cost*100):null};
+}
+const marginHTML='<p>Simulación de precio. No modifica productos ni reglas existentes. Usa el IVA aplicable en Odoo.</p><div class="margin-preview"><label>Costo neto ($)<input id="mpcost" type="number" min="0" step="any" value="0"></label><label>Método<select id="mpmethod"><option value="markup">Recargo sobre costo</option><option value="margin">Margen sobre venta</option></select></label><label>Porcentaje (%)<input id="mprate" type="number" min="0" step="any" value="20"></label><label>IVA venta (%)<input id="mptax" type="number" min="0" max="100" step="any" value="19"></label><output id="mpresult" aria-live="polite"></output></div>';
+function wireMargin(){const ids=['mpcost','mprate','mpmethod','mptax'];const update=()=>{const v=ids.map(id=>document.getElementById(id).value);const q=marginQuote(v[0]===''?NaN:Number(v[0]),v[1]===''?NaN:Number(v[1]),v[2],v[3]===''?NaN:Number(v[3]));document.getElementById('mpresult').textContent=q?'Precio neto '+money(q.net)+'\nIVA '+money(q.tax)+'\nPrecio final '+money(q.total)+(q.markup===null?'':'\nRecargo equivalente: '+q.markup.toFixed(2)+'%'):'Valores inválidos: el margen sobre venta debe ser menor a 100%.'};ids.forEach(id=>document.getElementById(id).addEventListener('input',update));update()}
+
+function marginPreview(){if(!access('admin'))return;show('Calculadora de márgenes',marginHTML);wireMargin()}
+const baseDraw=draw;
+draw=function(){baseDraw();const allowed=db.uid&&!db.loggedOut&&unlocked&&db.admin;document.getElementById('admin-shortcuts').hidden=!allowed;const out=document.getElementById('recent-sales');out.replaceChildren();if(!db.uid||db.loggedOut||!unlocked){out.textContent='Desbloquea la caja para consultar.';return}for(const t of ticketList().slice(0,5)){const item=document.createElement('div');item.className='recent-item';const label=document.createElement('span');label.textContent=t.ref||'Voucher local';const detail=document.createElement('small');detail.textContent=t.status+' · '+format(t.date);label.append(detail);const amount=document.createElement('b');amount.textContent=money(t.total);item.append(label,amount);out.append(item)}if(!out.children.length)out.textContent='No hay movimientos registrados.'};
+draw();

@@ -17,3 +17,9 @@
 @media print{body>*:not(#panel),#panel .bar,.print{display:none!important}#panel:not([hidden]){display:block!important;position:static;width:100%;max-width:none;margin:0;border:0;box-shadow:none}}
 
 #inline-notice .inline-dismiss{display:block;margin-top:8px;padding:8px 12px;background:#eef4fa;color:#075795;border-radius:8px;min-height:44px}
+
+/* AURIS 0.5.2: identidad visual y módulos integrados */
+.reorder{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:16px;color:#075795;border-left:5px solid #ff8700;min-height:74px;font-size:17px}.reorder small{display:block;font-size:12px;font-weight:500;color:#526579;margin-top:5px}.reorder b{font-size:28px}
+.dash-extra{padding:16px}.dash-extra h2{margin-bottom:10px}.dash-extra p{line-height:1.45}.recent-item{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #e3eaf1}.recent-item span{overflow-wrap:anywhere}.recent-item small{display:block;color:#5d6f82}
+.quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quick-actions>*{display:block;padding:12px 8px;border-radius:9px;background:#eaf3fb;color:#075795;text-align:center;font-size:13px;min-height:44px}.connection-hint{font-size:12px;color:#526579;grid-column:1/-1}#offlineToggle{padding:10px;background:#fff1df;color:#854000;border:1px solid #f9c68d;border-radius:12px;min-height:44px}
+.margin-preview{display:grid;gap:10px}.margin-preview label{display:block;font-weight:600}.margin-preview input,.margin-preview select{width:100%;padding:10px;border:1px solid #9eafbe;border-radius:9px;font:inherit;background:white}.margin-preview output{display:block;padding:16px;background:#eaf3fb;border-radius:10px;font-weight:600;line-height:1.7;white-space:pre-line}

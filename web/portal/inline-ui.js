@@ -2,7 +2,7 @@
 (() => {
  const panel=document.getElementById('panel'), home=document.querySelector('main'), box=document.getElementById('inline-action');
  let pending=null, blocked=[];
- const block=()=>{blocked=[home,panel,document.querySelector('nav')].filter(Boolean).map(el=>[el,el.inert]);blocked.forEach(([el])=>el.inert=true)};
+ const block=()=>{blocked=[home,panel,document.querySelector('nav'),document.querySelector('.desktop-nav')].filter(Boolean).map(el=>[el,el.inert]);blocked.forEach(([el])=>el.inert=true)};
  const unblock=()=>{blocked.forEach(([el,prior])=>el.inert=prior);blocked=[]};
  const finish=value=>{if(!pending)return;const resolve=pending;pending=null;unblock();box.hidden=true;box.replaceChildren();resolve(value)};
  const cancel=()=>finish(null);
