@@ -8,7 +8,7 @@ sales:'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
 help:'M6 8a6 6 0 1 1 9 5q-3 1-3 4m0 4v.2',
 home:'M3 10l9-8 9 8v12H3z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',menu:'M2 5h20M2 12h20M2 19h20'}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(e.dataset.icon==='help'?3.6:1.9)+'"><path d="'+icons[e.dataset.icon]+'"/></svg>')
-const VERSION='0.5.2',MAX_DAYS=7
+const VERSION='0.6.0',MAX_DAYS=7
 const manualOffline=()=>Caja.mode()==='offline'
 let db=JSON.parse(Caja.read()),busy=false,reader=null,cart={},msg='Conectando…',unlocked=false,rpcSeq=0,waiters=new Map(),page='',fileContext='',batchDraft=null,printer={}
 db.rows??=[];db.ops??=[];db.products??=[];db.tickets??=[];db.methods??=[];db.archives??={}
@@ -64,9 +64,9 @@ function project(){
 }
 const products=()=>project().filter(p=>p.active!==false)
 function ticketList(includeOps=true){
- let m=new Map((db.tickets||[]).map(t=>[t.key,{key:t.key,ref:t.number,date:t.original||t.date,by:t.by,status:t.status,items:t.data?.lines||[],total:t.data?.total||0,net:t.data?.net||0,method:t.data?.method,delivery:t.data?.delivery,remote:true,expiry:t.expiry}]))
- for(let r of db.rows){if(m.has(r.d.key)&&!live(r))continue;let items=r.d.items.map(i=>({...i,total:clp(i.gross*i.qty),net:clp((i.net??i.gross)*i.qty)}));m.set(r.d.key,{key:r.d.key,ref:r.ref,date:r.d.created,by:db.name,status:r.d.paid?'Pagado local':'Pendiente de pago',items,total:r.sum,net:items.reduce((a,i)=>a+i.net,0),error:r.error,local:!r.ref,method:r.d.paid?'Efectivo':null})}
- if(includeOps)for(let r of db.ops.filter(live)){let t=m.get(r.d.data.ticket);if(t&&r.d.kind==='pay'){t.status='Pago por sincronizar';t.error=r.error;t.method=r.d.data.parts.map(p=>db.methods.find(m=>m.id===p.method)?.name||'Pago').join(' + ')}if(t&&r.d.kind==='deliver')t.delivery={by:db.name,date:r.d.created,local:true};if(t&&r.d.kind==='cancel'){t.status='Anulación por sincronizar';t.error=r.error}}
+ let m=new Map((db.tickets||[]).map(t=>[t.key,{key:t.key,ref:t.number,date:t.original||t.date,by:t.by,status:t.status,items:t.data?.lines||[],total:t.data?.total||0,net:t.data?.net||0,method:t.data?.method,delivery:t.data?.delivery,deliveryLines:t.data?.delivery_lines||{},paymentDate:t.payment_date||t.data?.payment_original,remote:true,expiry:t.expiry}]))
+ for(let r of db.rows){if(m.has(r.d.key)&&!live(r))continue;let items=r.d.items.map(i=>({...i,total:clp(i.gross*i.qty),net:clp((i.net??i.gross)*i.qty)}));m.set(r.d.key,{key:r.d.key,ref:r.ref,date:r.d.created,by:db.name,status:r.d.paid?'Pagado local':'Pendiente de pago',paymentDate:r.d.paid?r.d.created:null,items,total:r.sum,net:items.reduce((a,i)=>a+i.net,0),error:r.error,local:!r.ref,method:r.d.paid?'Efectivo':null})}
+ if(includeOps)for(let r of db.ops.filter(live)){let t=m.get(r.d.data.ticket);if(t&&r.d.kind==='pay'){t.status='Pago por sincronizar';t.paymentDate=r.d.created;t.error=r.error;t.method=r.d.data.parts.map(p=>db.methods.find(m=>m.id===p.method)?.name||'Pago').join(' + ')}if(t&&r.d.kind==='deliver')t.delivery={by:db.name,date:r.d.created,local:true};if(t&&r.d.kind==='deliver_partial'){t.deliveryLines={...(t.deliveryLines||{})};for(let i of r.d.data.lines)t.deliveryLines[i.id]=(t.deliveryLines[i.id]||0)+i.qty;if(t.items.every(i=>(t.deliveryLines[i.id]||0)>=i.qty))t.delivery={by:db.name,date:r.d.created,local:true};if(r.error)t.error=r.error;}if(t&&r.d.kind==='cancel'){t.status='Anulación por sincronizar';t.error=r.error}}
  return [...m.values()].sort((a,b)=>String(b.date).localeCompare(String(a.date)))
 }
 const ticketByKey=(key,ops=true)=>ticketList(ops).find(t=>t.key===key||t.ref===key)
@@ -132,7 +132,7 @@ const field=(name,label,value='',type='text',extra='')=>'<label class="field">'+
 const sel=(id,name,values,val='')=>'<label class="field">'+name+'<select id="'+id+'">'+values.map(v=>{let k=typeof v==='object'?v.id:v,l=typeof v==='object'?v.name:v;return '<option value="'+esc(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+esc(l)+'</option>'}).join('')+'</select></label>'
 const val=id=>$(id).value,num=id=>nval(val(id)),empty='NO HAY REGISTROS DISPONIBLES'
 function queue(kind,data,preview=[]){
- if(!access(['pay','cancel','deliver'].includes(kind)?'cash':'admin'))return false
+ if(!access(['pay','cancel','deliver','deliver_partial'].includes(kind)?'cash':'admin'))return false
  const d={uid:uid(),key:uuid(),created:stamp(),kind,data}
  if(!persist({d,preview},db.ops))return false
  draw();sync();return true

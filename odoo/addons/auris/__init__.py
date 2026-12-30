@@ -1,6 +1,7 @@
 from odoo import models,fields,api,Command
 from odoo.exceptions import UserError
 import math, re,uuid
+from .delivery import delivery_update
 def check(v,msg):
     if not v: raise UserError(msg)
 class Product(models.Model):
@@ -37,6 +38,73 @@ class Ticket(models.Model):
                 for x in row.payload['lines']:
                     totals[x['id']]=totals.get(x['id'],0)+x['qty']
             return totals
+        if op in ('return_candidates','return_history','supplier_return'):
+            check(admin,'Solo administrador')
+            picks=e['stock.picking']
+            def remaining(move):
+                used=sum(r.product_uom._compute_quantity(r.quantity if r.state=='done' else r.product_uom_qty,move.product_uom) for r in move.returned_move_ids if r.state!='cancel')
+                return max(0,move.product_uom.round(move.quantity-used))
+            def receipt_moves(picking):
+                return picking.move_ids.filtered(lambda m:m.state=='done' and m.location_id.usage=='supplier' and m.location_dest_id.usage=='internal')
+            if op=='return_candidates':
+                out=[]
+                for p in picks.search([('company_id','=',e.company.id),('picking_type_code','=','incoming'),('state','=','done')],order='date_done desc,id desc',limit=200):
+                    lines=[dict(id=m.id,sku=m.product_id.default_code or '',name=m.product_id.name,qty=remaining(m),unit=m.product_uom.name) for m in receipt_moves(p) if remaining(m)>0]
+                    if lines:out.append(dict(id=p.id,name=p.name,supplier=p.partner_id.name or '',vat=p.partner_id.vat or '',date=str(p.date_done),lines=lines))
+                return out
+            if op=='return_history':
+                rows=[]
+                for t in T.search([('kind','=','supplier_return')],order='id desc',limit=200):
+                    data=t.payload.get('result') or {}
+                    p=picks.browse(data.get('picking_id',0)).exists()
+                    if p and p.company_id==e.company:rows.append(dict(data,number='AUR-'+str(t.id).zfill(6),state=p.state,by=t.seller.name,date=str(t.create_date)))
+                return rows
+            import base64,binascii,hashlib,json
+            from markupsafe import escape
+            key=str(uuid.UUID(d['key']))
+            check(int(d['uid'])==u.id,'Reingrese con la cuenta original')
+            photos=d.get('photos') or []
+            check(isinstance(photos,list) and len(photos)<=3,'Máximo tres fotografías')
+            evidence=[]
+            for photo in photos:
+                check(isinstance(photo,str) and len(photo)<=900000,'Fotografía demasiado grande')
+                try:raw=base64.b64decode(photo,validate=True)
+                except (ValueError,binascii.Error):raise UserError('Fotografía inválida')
+                check(0<len(raw)<=650000,'Fotografía demasiado grande')
+                ext='jpg' if raw.startswith(b'\xff\xd8\xff') else 'png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'webp' if raw[:4]==b'RIFF' and raw[8:12]==b'WEBP' else ''
+                check(ext,'Solo JPEG, PNG o WebP')
+                evidence.append((ext,photo,hashlib.sha256(raw).hexdigest()))
+            digest=hashlib.sha256(json.dumps(dict(d,photos=[x[2] for x in evidence]),sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+            e.cr.execute("SELECT pg_advisory_xact_lock(7720312)")
+            old=T.search([('key','=',key)])
+            if old:
+                check(old.seller==u and old.kind=='supplier_return' and old.payload.get('digest')==digest,'Identificador o datos en conflicto')
+                return dict(old.payload['result'],number='AUR-'+str(old.id).zfill(6))
+            p=picks.browse(int(d['picking'])).exists()
+            check(len(p)==1 and p.company_id==e.company and p.state=='done' and p.picking_type_code=='incoming','Recepción original inválida')
+            e.cr.execute('SELECT id FROM stock_picking WHERE id=%s FOR UPDATE',[p.id])
+            move=receipt_moves(p).filtered(lambda m:m.id==int(d['move']))
+            check(len(move)==1,'SKU no pertenece a recepción')
+            n=float(d['qty']);reason=str(d.get('reason',''));note=str(d.get('note','')).strip()
+            check(math.isfinite(n) and n>0 and move.product_uom.compare(n,move.product_uom.round(n))==0 and move.product_uom.compare(n,remaining(move))<=0,'Cantidad inválida o superior a lo recibido pendiente de devolver')
+            check(reason in ('Deteriorado','Roto','Filtrado','Faltante','Vencido','Otro') and len(note)<=2000 and (reason!='Otro' or note),'Motivo inválido')
+            with e.cr.savepoint():
+                wizard=e['stock.return.picking'].with_context(active_model='stock.picking',active_id=p.id,active_ids=[p.id]).create({'picking_id':p.id})
+                line=wizard.product_return_moves.filtered(lambda x:x.move_id==move)
+                check(len(line)==1,'No se pudo identificar línea original')
+                wizard.product_return_moves.write({'quantity':0})
+                line.quantity=n
+                action=wizard.action_create_returns()
+                ret=picks.browse(action['res_id']).exists()
+                check(ret and ret.return_id==p,'No se creó transferencia de retorno')
+                attachments=[]
+                for i,(ext,photo,_) in enumerate(evidence,1):
+                    att=e['ir.attachment'].create(dict(name='AURIS-devolucion-'+str(i)+'.'+ext,datas=photo,res_model='stock.picking',res_id=ret.id))
+                    attachments.append(att.id)
+                ret.message_post(body=escape('AURIS · '+reason+' · '+note+' · Registrado por '+u.name),attachment_ids=attachments)
+                result=dict(picking_id=ret.id,picking=ret.name,original=p.name,supplier=p.partner_id.name or '',vat=p.partner_id.vat or '',sku=move.product_id.default_code or '',product=move.product_id.name,quantity=n,unit=move.product_uom.name,reason=reason,note=note,state=ret.state,photos=len(attachments))
+                row=T.create(dict(key=key,kind='supplier_return',seller=u.id,status='Retorno creado',payload=dict(digest=digest,result=result)))
+                return dict(result,number='AUR-'+str(row.id).zfill(6))
         if op=='board':
             extra=[]
             if admin:
@@ -46,7 +114,7 @@ class Ticket(models.Model):
             sessions=e['pos.session'].sudo().search([('config_id','=',1)],order='id desc',limit=15)
             return dict(pending=extra,backup=e['ir.config_parameter'].sudo().get_param('auris.backup'),session=cfg.current_session_id.state,shifts=[dict(name=r.name,user=r.user_id.name,state=r.state,start=str(r.start_at),opening=r.cash_register_balance_start,closing=r.cash_register_balance_end_real,difference=r.cash_register_difference) for r in sessions] if cash else [])
         def info(t):
-            return dict(expiry=str(t.create_date+timedelta(minutes=15)),id=t.id,number='AUR-'+str(t.id).zfill(6),kind=t.kind,status=t.status,data=t.payload,date=str(t.create_date),by=t.seller.name,cashier=t.cashier.name,updated=str(t.write_date),order=t.order.id)
+            return dict(expiry=str(t.create_date+timedelta(minutes=15)),id=t.id,number='AUR-'+str(t.id).zfill(6),kind=t.kind,status=t.status,data=t.payload,date=str(t.create_date),by=t.seller.name,cashier=t.cashier.name,updated=str(t.write_date),order=t.order.id,payment_date=str(t.order.date_order) if t.order else None)
         def product_version(p):
             import hashlib,json
             return hashlib.sha256(json.dumps([p.name,p.default_code,p.barcode,p.lst_price,p.standard_price,p.auris_brand,p.pos_categ_ids.ids,p.seller_ids.mapped('partner_id').ids,p.active,str(p.write_date),str(p.product_tmpl_id.write_date)],ensure_ascii=False,default=str).encode()).hexdigest()
@@ -116,15 +184,29 @@ class Ticket(models.Model):
                         check(stamp<=now+timedelta(minutes=10),'Reloj del teléfono incorrecto')
                         t.order.write(dict(date_order=stamp));t.order.payment_ids.write(dict(payment_date=stamp))
                     result=info(t)
-                elif kind in ('pay','cancel','deliver'):
+                elif kind in ('pay','cancel','deliver','deliver_partial'):
                     check(cash,'Requiere caja autorizada')
                     target=T.search([('kind','=','venta'),('key','=',str(uuid.UUID(a['ticket'])) )])
                     check(target,'Primero sincronice el voucher original')
-                    if kind=='deliver':
+                    if kind in ('deliver','deliver_partial'):
                         e.cr.execute('SELECT id FROM auris_ticket WHERE id=%s FOR UPDATE',[target.id])
                         target.invalidate_recordset()
                         check(target.status=='Pagado' and not target.payload.get('delivery'),'Entrega requiere pago confirmado y no debe duplicarse')
-                        target.payload=dict(target.payload,delivery=dict(by=u.name,date=d['created']))
+                        requested=a.get('lines') if kind=='deliver_partial' else None
+                        if kind=='deliver_partial':
+                            check(isinstance(requested,list) and requested,'Indique cantidades a entregar')
+                            for line in requested:
+                                product=P.browse(int(line['id'])).exists()
+                                amount=float(line['qty'])
+                                check(product and math.isfinite(amount) and amount>0 and product.uom_id.compare(amount,product.uom_id.round(amount))==0,'Unidad de entrega inválida')
+                        try:
+                            quantities,complete=delivery_update(target.payload,requested)
+                        except (ValueError,ArithmeticError) as ex:
+                            raise UserError(str(ex))
+                        payload=dict(target.payload,delivery_lines=quantities)
+                        if complete:
+                            payload['delivery']=dict(by=u.name,date=d['created'])
+                        target.payload=payload
                         result=info(target)
                     else:
                         params=dict(id=target.id)

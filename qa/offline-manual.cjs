@@ -22,13 +22,14 @@ function load(){
    else{
     if(op==='mobile_sale'){
      const lines=d.items.map(i=>({...i,total:i.gross*i.qty,net:i.net*i.qty}));
-     snap.tickets.push({key:d.key,number:'QA-VOUCHER',original:d.created,by:snap.name,status:'Pendiente de pago',data:{lines,total:7990,net:7990}});
-     snap.products[0].available--;
+     snap.tickets.push({key:d.key,number:'QA-VOUCHER',original:d.created,by:snap.name,status:'Pendiente de pago',data:{lines,total:lines.reduce((a,i)=>a+i.total,0),net:lines.reduce((a,i)=>a+i.net,0)}});
+     snap.products[0].available-=d.items.reduce((a,i)=>a+i.qty,0);
     }
     if(op==='mobile_apply'){
      const t=snap.tickets.find(t=>t.key===d.data.ticket);
-     if(d.kind==='pay'){t.status='Pagado';t.data.method='Efectivo';snap.products[0].stock--}
+     if(d.kind==='pay'){t.status='Pagado';t.data.method='Efectivo';snap.products[0].stock-=t.data.lines.reduce((a,i)=>a+i.qty,0)}
      if(d.kind==='deliver')t.data.delivery={by:snap.name,date:d.created};
+     if(d.kind==='deliver_partial'){t.data.delivery_lines??={};for(const i of d.data.lines)t.data.delivery_lines[i.id]=(t.data.delivery_lines[i.id]||0)+i.qty;if(t.data.lines.every(i=>(t.data.delivery_lines[i.id]||0)>=i.qty))t.data.delivery={by:snap.name,date:d.created};}
     }
     put('snapshot',snap);answer={number:'QA-'+d.key,status:'OK'}
    }
@@ -42,7 +43,7 @@ const js=s=>vm.runInContext(s,context);
 async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(r=>setTimeout(r,10))}throw Error('timeout: '+s)}
 (async()=>{
  load();await wait("!busy&&msg==='Conectado'&&unlocked");
- assert.equal(js('VERSION'),'0.5.2');
+ assert.equal(js('VERSION'),'0.6.0');
  await js("$('offlineToggle').onclick()");assert.equal(js("$('state').textContent"),'Offline manual');assert.equal(js("$('connection').value"),'offline');assert(js("$('refresh').disabled"));
  await js("shop();$('q').value='F001';list();add(1,1);window.accept=false;issue()");assert(js("pending().length===0&&Object.keys(cart).length===1"));js("window.accept=true;cart={};");
  await js("window.baseline=calls.length;listeners.online();timers.forEach(f=>f());shop();$('q').value='F001';list();add(1,1);(async()=>{await issue();payForm();await payCommit();await confirmDelivery()})()");
@@ -59,5 +60,13 @@ async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(
  await js("changeConnection('offline')");assert(js("Caja.mode()==='offline'&&Caja.previousMode()==='local'"));
  await js("$('offlineToggle').onclick()");await wait("!busy&&msg==='Conectado'");assert(js("Caja.mode()==='local'"));
  console.log("PASS: restores previous LAN profile");
+ await js("changeConnection('offline')");await js("shop();add(1,2);(async()=>{await issue();payForm();await payCommit();queue('deliver_partial',{ticket:currentTicket,lines:[{id:1,qty:1}]})})()");
+ assert(js("pending().length===3&&ticketByKey(currentTicket).deliveryLines[1]===1&&!ticketByKey(currentTicket).delivery&&project()[0].stock===4"));
+ const partialKey=js("currentTicket");
+ load();await js("$('refresh').onclick()");assert(js("pending().length===3&&ticketByKey('"+partialKey+"').deliveryLines[1]===1"));
+ js("queue('deliver_partial',{ticket:'"+partialKey+"',lines:[{id:1,qty:1}]})");assert(js("pending().length===4&&ticketByKey('"+partialKey+"').delivery.local&&project()[0].stock===4"));
+ await js("$('offlineToggle').onclick()");await wait("!busy&&pending().length===0&&msg==='Conectado'");
+ assert(js("project()[0].stock===4&&ticketByKey('"+partialKey+"').delivery&&calls.filter(c=>c[0]==='mobile_apply'&&c[1].kind==='deliver_partial').length===2"));
+ console.log("PASS: partial deliveries survive restart, synchronize both UUIDs and do not move stock a second time");
  process.exit(0)
 })().catch(e=>{console.error(e);process.exit(1)})

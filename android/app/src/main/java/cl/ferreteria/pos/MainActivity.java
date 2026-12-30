@@ -53,18 +53,18 @@ public class MainActivity extends Activity {
  }
  protected void onActivityResult(int r,int code,Intent data){
   super.onActivityResult(r,code,data);
-  if(r==20||r==21){
+  if(r==20||r==21||r==22){
    externalActivity=false;
    if(code==RESULT_OK&&data!=null&&data.getData()!=null){
     try{
-     if(r==20){
+     if(r==20||r==22){
       try(InputStream in=getContentResolver().openInputStream(data.getData());ByteArrayOutputStream out=new ByteArrayOutputStream()){
-       byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){out.write(buf,0,n);if(out.size()>6000000)throw new IOException("Archivo demasiado grande");}
+       byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){out.write(buf,0,n);if(out.size()>(r==22?650000:6000000))throw new IOException("Archivo demasiado grande");}
        String raw=Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
-       pos.evaluateJavascript("window.fileReply("+JSONObject.quote(raw)+")",null);
+       pos.evaluateJavascript((r==22?"window.photoReply060(":"window.fileReply(")+JSONObject.quote(raw)+")",null);
       }
      }else{try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){out.write(Base64.decode(exportData,Base64.DEFAULT));}notice("Archivo guardado");}
-    }catch(Exception ex){notice("No se pudo procesar el archivo");}
+    }catch(Exception ex){notice(r==22?"Fotografía no válida o mayor a 650 KB":"No se pudo procesar el archivo");}
    }
    return;
   }
@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
     mode=value;return true;
    }
    @JavascriptInterface public void online(){runOnUiThread(()->openOnline());}
+   @JavascriptInterface public void openAdmin(String target){if(target!=null&&(target.equals("users")||target.equals("receipts")||target.matches("receipts/[1-9][0-9]{0,10}")))runOnUiThread(()->openOnlinePath("odoo/"+target));}
    @JavascriptInterface public void rpc(String id,String data){
     if(!id.matches("[0-9]+"))return;
     final String selected=mode;
@@ -105,7 +106,7 @@ public class MainActivity extends Activity {
       if(!selected.equals(mode)||"offline".equals(mode))throw new IOException("Offline manual");
       JSONObject input=new JSONObject(data);
       String op=input.getJSONObject("params").getJSONArray("args").getString(0);
-      if(!java.util.Arrays.asList("mobile_catalog","mobile_sale","mobile_snapshot","mobile_apply").contains(op))throw new IOException("Operación no permitida");
+      if(!java.util.Arrays.asList("mobile_catalog","mobile_sale","mobile_snapshot","mobile_apply","return_candidates","return_history","supplier_return").contains(op))throw new IOException("Operación no permitida");
       String origin=connection.resolve(selected,"mobile_catalog".equals(op)||"mobile_snapshot".equals(op));
       if(!selected.equals(mode)||"offline".equals(mode))throw new IOException("Offline manual");
       String endpoint=origin+Connection.RPC;
@@ -175,6 +176,10 @@ public class MainActivity extends Activity {
     Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/plain","application/octet-stream","application/json"});
     externalActivity=true;startActivityForResult(i,20);
    });}
+   @JavascriptInterface public void pickPhoto(){runOnUiThread(()->{
+    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp"});
+    externalActivity=true;startActivityForResult(i,22);
+   });}
    @JavascriptInterface public void export(String name,String mime,String data){runOnUiThread(()->{
     exportName=name;exportType=mime;exportData=data;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType(mime);i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,name);externalActivity=true;startActivityForResult(i,21);
    });}
@@ -235,7 +240,8 @@ public class MainActivity extends Activity {
   runOnUiThread(()->{if(pos!=null)pos.evaluateJavascript("window.rpcReply("+id+","+JSONObject.quote(content==null?"":content)+","+JSONObject.quote(error==null?"":error)+")",null);});
  }
  void offlineNotice(){notice("Offline manual activo. Vuelve a conexión desde Inicio.");}
- void openOnline(){
+ void openOnline(){openOnlinePath("odoo/buin");}
+ void openOnlinePath(String path){
   if("offline".equals(mode)){offlineNotice();return;}
   if(opening)return;
   opening=true;
@@ -251,7 +257,7 @@ public class MainActivity extends Activity {
      pos.setVisibility(8);back.setVisibility(0);web.setVisibility(0);
      web.clearCache(false);web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
      String cookie=CookieManager.getInstance().getCookie(origin);
-     web.loadUrl(cookie!=null&&cookie.contains("session_id=")?origin+"odoo/buin":origin+"web/login?redirect=/odoo/buin&mobile="+System.currentTimeMillis());
+     web.loadUrl(cookie!=null&&cookie.contains("session_id=")?origin+path:origin+"web/login?redirect="+Uri.encode("/"+path)+"&mobile="+System.currentTimeMillis());
     });
    }catch(Exception ex){runOnUiThread(()->{opening=false;notice("Odoo no disponible. La caja local sigue operativa.");});}
   });
@@ -269,7 +275,7 @@ public class MainActivity extends Activity {
 
     if(url.startsWith(base+"movil/")){
      String file=url.substring((base+"movil/").length());
-     if(file.matches("index[.]html|app[.]js|ui[.]css|banner[.]svg|scan[.]js|zip[.]js"))try{
+     if(file.matches("index[.]html|app[.]js|ui[.]css|banner[.]svg|scan[.]js|zip[.]js|inline-ui[.]js|experience[.]js|video-ui[.]js|video-ui[.]css"))try{
       return new WebResourceResponse(file.endsWith("html")?"text/html":file.endsWith("js")?"application/javascript":file.endsWith("svg")?"image/svg+xml":"text/css","UTF-8",getAssets().open(file));
      }catch(Exception ignored){}
     }
