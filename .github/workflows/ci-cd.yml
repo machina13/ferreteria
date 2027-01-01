@@ -31,12 +31,13 @@ jobs:
           for test in qa/*.cjs; do node "$test"; done
           find web/portal android/app/src/main/assets -name '*.js' -print0 | xargs -0 -n1 node --check
           python3 -m compileall -q odoo/addons qa
+          bash -n deploy/ci/release-local.sh
           mkdir -p /tmp/escpos-qa
           javac -d /tmp/escpos-qa android/app/src/main/java/cl/ferreteria/pos/EscPos.java qa/EscPosQA.java
           java -cp /tmp/escpos-qa cl.ferreteria.pos.EscPosQA
-      - name: Android compile (development only)
+      - name: Android compile and release lint (unsigned release)
         working-directory: android
-        run: bash gradlew --no-daemon assembleDebug
+        run: bash gradlew --no-daemon assembleDebug assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: auris-debug-${{ github.sha }}

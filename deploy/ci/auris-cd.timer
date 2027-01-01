@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll AURIS main for a successful CI run
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=auris-cd.service
+
+[Install]
+WantedBy=timers.target

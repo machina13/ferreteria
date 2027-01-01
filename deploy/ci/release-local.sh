@@ -40,7 +40,7 @@ qa_backend(){
   local s=$1 net="aurisqa-$2" db="aurisqa-db-$2"
   (
     set -Eeuo pipefail
-    cleanup(){ docker rm -f "$db" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; }
+    cleanup(){ docker rm -f "$db" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; rm -f "$s/qa-db.dump"; }
     trap cleanup EXIT
     docker network create --internal "$net" >/dev/null
     docker run -d --name "$db" --network "$net" --network-alias db --memory 500m \
@@ -81,12 +81,17 @@ PY
     echo changed >"$s/backend"
   fi
   chmod -R a+rX "$s/source/odoo/addons"
+  chmod -R a+rX "$s/source/web/portal"
   qa_backend "$s" "${sha:0:12}"
   local versions code version
   versions=$(live_version)
-  read -r code version < <(python3 - "$versions" <<'PY'
-import re,sys
+  read -r code version < <(python3 - "$versions" "$STATE/issued.json" <<'PY'
+import re,sys,json,pathlib
 s=sys.argv[1]; c=int(re.search("versionCode='([0-9]+)'",s)[1]); v=re.search("versionName='([0-9]+[.][0-9]+[.][0-9]+)'",s)[1]
+p=pathlib.Path(sys.argv[2])
+if p.exists():
+ x=json.loads(p.read_text())
+ if x['versionCode']>c: c=x['versionCode'];v=x['version']
 a,b,d=map(int,v.split('.'))
 if c>=2100000000: raise SystemExit("versionCode limit")
 print(c+1,f'{a}.{b}.{d+1}')
@@ -106,7 +111,7 @@ PY
     -v "$ANDROID_TOOLS/android-35:/sdk/platforms/android-35:ro" \
     -v "$ANDROID_TOOLS/emulatorqa/platform-tools:/sdk/platform-tools:ro" \
     -e ANDROID_HOME=/sdk -e GRADLE_USER_HOME=/cache -w /src eclipse-temurin:17-jdk \
-    bash gradlew --offline --no-daemon --max-workers=2 assembleRelease \
+    bash gradlew --offline --no-daemon --max-workers=2 assembleRelease -x lintVitalRelease \
     "-PaurisVersionCode=$code" "-PaurisVersionName=$version" "-PaurisLocalUrl=$LOCAL_URL" \
     "-PaurisPublicUrl=$PUBLIC_URL" "-PaurisCloudflareAlias=$PUBLIC_ALIAS" "-PaurisApkUrl=$PUBLIC_APK_URL"
   local apk="$s/build/app/build/outputs/apk/release/app-release-unsigned.apk"
@@ -171,10 +176,15 @@ publish(){
     local rc=$?
     trap - ERR
     echo "Publication failed (status $rc)"
-    if (( portal_touched )); then rsync -a --delete "$backup/portal/" "$PORTAL/" || true; fi
+    if (( portal_touched )); then
+      docker stop "$EDGE" "$PUBLIC_EDGE" >/dev/null 2>&1 || true
+      edges_stopped=1
+      rsync -a --delete "$backup/portal/" "$PORTAL/" || true
+    fi
     if (( backend_touched )); then
       # Keep edges and Odoo down. Preserve original and failed-state DB for recovery.
       docker stop "$WEB" >/dev/null 2>&1 || true
+      replace_module "$backup/module" || true
       echo "Maintenance remains active; database backup: $backup/db.dump. Never automatically overwrite live sales."
       return "$rc"
     fi
@@ -203,6 +213,8 @@ publish(){
   mv -f "$PORTAL/descargas/.Auris.apk.new" "$PORTAL/descargas/Auris.apk"
   install -m 0644 "$s/signed/version.json" "$PORTAL/descargas/.version.json.new"
   mv -f "$PORTAL/descargas/.version.json.new" "$PORTAL/descargas/version.json"
+  cp "$s/signed/version.json" "$STATE/issued.json.new"
+  mv -f "$STATE/issued.json.new" "$STATE/issued.json"
   docker start "$EDGE" "$PUBLIC_EDGE" >/dev/null
   edges_stopped=0
   # Once traffic resumes, do not restore a database automatically.

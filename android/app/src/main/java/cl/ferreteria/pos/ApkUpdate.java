@@ -44,7 +44,7 @@ final class ApkUpdate {
   PackageManager pm=ctx.getPackageManager();
   PackageInfo current=pm.getPackageInfo(ctx.getPackageName(),flags());
   if(m.code<=code(current))throw new IOException("Not newer");
-  File tmp=new File(ctx.getCacheDir(),FILE+".part"),dest=new File(ctx.getCacheDir(),FILE);
+  File tmp=new File(ctx.getCacheDir(),"auris-update.part.apk"),dest=new File(ctx.getCacheDir(),FILE);
   if(dest.exists()&&!dest.delete())throw new IOException("Cannot clear old download");
   HttpsURLConnection c=Connection.connect(origin+"Auris.apk");
   try{
