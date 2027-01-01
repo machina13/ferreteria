@@ -168,12 +168,39 @@ public class MainActivity extends Activity {
     final String selected=mode;
     if("offline".equals(selected))return;
     network.execute(()->{
-    if(!selected.equals(mode)||"offline".equals(mode))return;
-    String latest="";
-    try{String origin=connection.resolve(selected,false);if(!selected.equals(mode))return;HttpsURLConnection c=Connection.connect(origin+"buin/descargas/version.json");try{if(c.getResponseCode()==200)latest=new JSONObject(Connection.body(c.getInputStream())).optString("version");}finally{c.disconnect();}}catch(Exception ignored){}
-    final String v=latest;runOnUiThread(()->pos.evaluateJavascript("window.updateReply("+JSONObject.quote(v)+")",null));
-   });}
-   @JavascriptInterface public void download(){runOnUiThread(()->{if("offline".equals(mode)){offlineNotice();return;}startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(PUBLIC_APK)));});}
+     try{
+      if(!selected.equals(mode))return;
+      ApkUpdate.Metadata m=ApkUpdate.metadata(connection.resolve(selected,false));
+      if(!selected.equals(mode))return;
+      final boolean newer=m.code>ApkUpdate.installedCode(MainActivity.this);
+      runOnUiThread(()->pos.evaluateJavascript("window.updateReply("+JSONObject.quote(m.version)+","+newer+")",null));
+     }catch(Exception ignored){}
+    });
+   }
+   @JavascriptInterface public void download(){
+    runOnUiThread(()->{
+     if("offline".equals(mode)){offlineNotice();return;}
+     if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+      notice("Autoriza la instalación desde AURIS y vuelve a pulsar Actualizar.");
+      startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));
+      return;
+     }
+     final String selected=mode;
+     notice("Verificando actualización...");
+     network.execute(()->{
+      try{
+       if(!selected.equals(mode))return;
+       String origin=connection.resolve(selected,false);
+       ApkUpdate.Metadata m=ApkUpdate.metadata(origin);
+       ApkUpdate.downloadAndVerify(MainActivity.this,origin,m);
+       runOnUiThread(()->{
+        if(!selected.equals(mode)||"offline".equals(mode))return;
+        try{ApkUpdate.install(MainActivity.this);}catch(Exception e){notice("No se pudo abrir el instalador.");}
+       });
+      }catch(Exception e){notice("Actualización no instalada: verificación o conexión fallida.");}
+     });
+    });
+   }
    @JavascriptInterface public void printerSettings(){runOnUiThread(()->{try{startActivity(new Intent("android.settings.ACTION_PRINT_SETTINGS"));}catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}});}
    @JavascriptInterface public void bluetoothSettings(){runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)));}
    @JavascriptInterface public String bluetooth(){
