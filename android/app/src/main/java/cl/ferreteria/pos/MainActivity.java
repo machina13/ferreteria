@@ -37,19 +37,12 @@ public class MainActivity extends Activity {
  SQLiteDatabase db;
  PermissionRequest camera;
  LinearLayout root;
- boolean locked,authenticating;
  public void onCreate(Bundle b){
   super.onCreate(b);
   if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)WebView.setWebContentsDebuggingEnabled(true);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   root=new LinearLayout(this);root.setOrientation(1);root.setFitsSystemWindows(true);setContentView(root);
-  unlock();
- }
- void unlock(){
-  locked=true;authenticating=true;
-  Intent i=((KeyguardManager)getSystemService(KEYGUARD_SERVICE)).createConfirmDeviceCredentialIntent("AURIS","Desbloquee la caja");
-  if(i==null){Toast.makeText(this,"Configure un PIN o patrón en Android",1).show();finish();return;}
-  startActivityForResult(i,1);
+  startLocal();
  }
  protected void onActivityResult(int r,int code,Intent data){
   super.onActivityResult(r,code,data);
@@ -68,10 +61,13 @@ public class MainActivity extends Activity {
    }
    return;
   }
-  if(r!=1)return;
-  if(code!=RESULT_OK){finish();return;}
-  authenticating=false;locked=false; root.setVisibility(0);
+ }
+ void startLocal(){
   if(pos!=null)return;
+  android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+  android.content.SharedPreferences.Editor editor=prefs.edit();
+  for(String key:prefs.getAll().keySet())if(key.startsWith("pin."))editor.remove(key);
+  editor.apply();
   mode=getPreferences(MODE_PRIVATE).getString("connection","public");
   db=openOrCreateDatabase("auris2.db",0,null);
   db.execSQL("CREATE TABLE IF NOT EXISTS caja(id INTEGER PRIMARY KEY,data TEXT)");
@@ -136,26 +132,6 @@ public class MainActivity extends Activity {
       }finally{c.disconnect();}
      }catch(Exception ex){reply(id,null,"Offline manual".equals(ex.getMessage())?"Offline manual":"Sesión vencida".equals(ex.getMessage())?"Sesión vencida":"Sin conexión con Odoo");}
     });
-   }
-   @JavascriptInterface public boolean hasPin(int uid){return getPreferences(MODE_PRIVATE).contains("pin."+uid);}
-   @JavascriptInterface public boolean pin(int uid,String digits,boolean create){
-    try{
-     if(uid<=0||!digits.matches("[0-9]{6,12}"))return false;
-     android.content.SharedPreferences pref=getPreferences(MODE_PRIVATE);
-     String key="pin."+uid;String stored=pref.getString(key,"");
-     if(create){
-      if(!stored.isEmpty())return false;
-      byte[] salt=new byte[16];new SecureRandom().nextBytes(salt);
-      String v=Base64.encodeToString(salt,Base64.NO_WRAP)+":"+Base64.encodeToString(pinHash(digits,salt),Base64.NO_WRAP);
-      return pref.edit().putString(key,v).commit();
-     }
-     if(stored.isEmpty()||pref.getLong(key+".until",0)>System.currentTimeMillis())return false;
-     String[] parts=stored.split(":");
-     boolean ok=MessageDigest.isEqual(pinHash(digits,Base64.decode(parts[0],Base64.DEFAULT)),Base64.decode(parts[1],Base64.DEFAULT));
-     int failures=ok?0:pref.getInt(key+".fail",0)+1;
-     pref.edit().putInt(key+".fail",failures>=5?0:failures).putLong(key+".until",failures>=5?System.currentTimeMillis()+60000:0).apply();
-     return ok;
-    }catch(Exception e){return false;}
    }
    @JavascriptInterface public void logout(){
     runOnUiThread(()->{
@@ -231,10 +207,6 @@ public class MainActivity extends Activity {
   },"Caja");
   pos.loadUrl(base+"movil/index.html");
  }
- static byte[] pinHash(String digits,byte[] salt)throws Exception{
-  PBEKeySpec spec=new PBEKeySpec(digits.toCharArray(),salt,150000,256);
-  try{return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).getEncoded();}finally{spec.clearPassword();}
- }
  static byte[] escpos(String text,boolean cut,int copies)throws IOException{return EscPos.encode(text,cut,copies);}
  void notice(String val){runOnUiThread(()->{if(pos!=null)pos.evaluateJavascript("window.AurisUI && AurisUI.notice("+JSONObject.quote(val)+")",null);else Toast.makeText(this,val,Toast.LENGTH_LONG).show();});}
  void printReply(String val){notice(val);}
@@ -267,8 +239,6 @@ public class MainActivity extends Activity {
    }catch(Exception ex){runOnUiThread(()->{opening=false;notice("Odoo no disponible. La caja local sigue operativa.");});}
   });
  }
- protected void onStop(){super.onStop();if(!locked&&!externalActivity){root.setVisibility(4);locked=true;}}
- protected void onRestart(){super.onRestart();if(locked&&!authenticating&&pos!=null)unlock();}
  WebView view(boolean local){
   WebView w=new WebView(this);root.addView(w,new LinearLayout.LayoutParams(-1,0,1));
   WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);

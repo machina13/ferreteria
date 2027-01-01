@@ -8,10 +8,9 @@ sales:'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
 help:'M6 8a6 6 0 1 1 9 5q-3 1-3 4m0 4v.2',
 home:'M3 10l9-8 9 8v12H3z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',menu:'M2 5h20M2 12h20M2 19h20'}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(e.dataset.icon==='help'?3.6:1.9)+'"><path d="'+icons[e.dataset.icon]+'"/></svg>')
-const VERSION='0.6.4',MAX_DAYS=7
+const VERSION='0.6.5',MAX_DAYS=7
 const manualOffline=()=>Caja.mode()==='offline'
 const networkAvailable=()=>{try{return typeof Caja.hasNetwork!=='function'||Caja.hasNetwork()}catch{return true}}
-let unlockPending=null;const unlockLocal=()=>unlockPending||(unlockPending=pin(false).finally(()=>{unlockPending=null;draw()}))
 let db=JSON.parse(Caja.read()),busy=false,reader=null,cart={},msg='Conectando…',unlocked=false,rpcSeq=0,waiters=new Map(),page='',fileContext='',batchDraft=null,printer={}
 db.rows??=[];db.ops??=[];db.products??=[];db.tickets??=[];db.methods??=[];db.archives??={}
 try{printer=JSON.parse(localStorage.getItem('printer')||'{}')}catch(e){}
@@ -24,23 +23,12 @@ const format=s=>s?new Date(s.includes('T')?s:s.replace(' ','T')+'Z').toLocaleStr
 const nval=x=>Number(String(x).replace(',','.')),clp=x=>Math.round(x)
 function save(){Caja.save(JSON.stringify(db))}
 function persist(r,arr){arr.push(r);try{save();return true}catch(e){arr.pop();AurisUI.notice('No se guardó. Revise el almacenamiento.');return false}}
-async function pin(create=false){
- if(!db.uid||db.loggedOut)return false
- if(!Caja.hasPin(db.uid)){
-  if(!create){AurisUI.notice('Conéctate a Odoo para activar un PIN de contingencia.');return false}
-  let p=await AurisUI.prompt('Crea un PIN de contingencia de 6 a 12 dígitos. No uses tu contraseña de Odoo.','',true)
-  if(!p||p!==(await AurisUI.prompt('Confirma tu PIN','',true)))return false
-  if(!Caja.pin(db.uid,p,true)){AurisUI.notice('PIN inválido');return false}
-  return unlocked=true
- }
- let p=await AurisUI.prompt('PIN de contingencia de '+db.name,'',true)
- if(!p||!Caja.pin(db.uid,p,false)){AurisUI.notice('PIN incorrecto o temporalmente bloqueado');return false}
- return unlocked=true
-}
+function authorizedLocal(){return !!(db.uid&&!db.loggedOut&&db.lastEpoch&&Date.now()-db.lastEpoch<=MAX_DAYS*86400000&&db.lastEpoch<=Date.now())}
+unlocked=authorizedLocal()
 function access(role='user',resume=null){
  if(!db.uid||db.loggedOut){if(networkAvailable()&&!manualOffline())Caja.online();else AurisUI.notice('Primera activación: conecta la caja a Odoo y sincroniza el catálogo una vez.');return false}
- if(!unlocked){unlockLocal().then(ok=>{if(ok&&resume)resume();else if(ok)AurisUI.notice('Caja desbloqueada. Vuelve a seleccionar la operación.')});return false}
- if(!db.lastEpoch||Date.now()-db.lastEpoch>MAX_DAYS*86400000){AurisUI.notice('La autorización local de 7 días venció. Conecta y sincroniza con Odoo para renovarla.');if(networkAvailable()&&!manualOffline())Caja.online();return false}
+ unlocked=authorizedLocal()
+ if(!unlocked){draw();AurisUI.notice('La autorización local de 7 días venció. Conecta y sincroniza con Odoo para renovarla.');if(networkAvailable()&&!manualOffline())Caja.online();return false}
  if(role==='admin'&&!db.admin||role==='cash'&&!db.cash){AurisUI.notice('Función restringida por Odoo');return false}
  return true
 }
@@ -73,8 +61,9 @@ function ticketList(includeOps=true){
 }
 const ticketByKey=(key,ops=true)=>ticketList(ops).find(t=>t.key===key||t.ref===key)
 function draw(){
+ unlocked=authorizedLocal()
  const ps=db.loggedOut||!unlocked?[]:products()
- const manual=manualOffline(),needsPin=!!(db.uid&&!db.loggedOut&&!unlocked&&Caja.hasPin(db.uid))
+ const manual=manualOffline()
  $('connection').disabled=busy;$('connection').value=Caja.mode()
  $('offlineToggle').disabled=busy;$('offlineToggle').setAttribute('aria-pressed',String(manual));$('offlineToggle').textContent=manual?'Volver a conexión y sincronizar':'Activar modo offline'
  if(manual)$('update').hidden=true
@@ -83,8 +72,8 @@ function draw(){
  $('state').textContent=manual?'Offline manual':!networkAvailable()?'Offline · sin red':msg;$('when').textContent='Última sincronización · '+(db.last||'Sin descargar')
  $('count').textContent=ps.length;$('empty').textContent=pending().length;$('orders').textContent=ps.filter(p=>p.minimum!==null&&p.minimum!==undefined&&p.stock<p.minimum).length
  let ts=(db.loggedOut||!unlocked?[]:ticketList()).filter(t=>['Pagado','Pagado local','Pago por sincronizar'].includes(t.status));$('total').textContent=money(ts.reduce((s,t)=>s+t.total,0))
- $('refresh').textContent=!networkAvailable()&&!manual?(needsPin?'Desbloquear caja':'Sin red · ventas locales'):manual?(needsPin?'Desbloquear caja':'Sincronización pausada'):busy?'Sincronizando…':db.uid&&!db.loggedOut&&!unlocked?'Desbloquear y sincronizar':'Sincronizar'
- $('refresh').disabled=(!needsPin&&busy)||(manual&&!needsPin)||(!networkAvailable()&&!needsPin);$('logout').disabled=busy
+ $('refresh').textContent=!networkAvailable()&&!manual?'Sin red · ventas locales':manual?'Sincronización pausada':busy?'Sincronizando…':'Sincronizar'
+ $('refresh').disabled=busy||manual||!networkAvailable();$('logout').disabled=busy
 }
 window.rpcReply=(id,content,error)=>{let w=waiters.get(id);if(!w)return;waiters.delete(id);clearTimeout(w.timer);if(error)w.reject(Error(error));else{try{w.resolve(JSON.parse(content))}catch(e){w.reject(e)}}}
 function api(op,d={}){
@@ -105,12 +94,9 @@ async function sync(){
    let prior=archives[c.uid]||{rows:[],ops:[]}
    db={...prior,archives,products:[],tickets:[],methods:[]};cart={};unlocked=false
   }
-  let wasLoggedOut=db.loggedOut
-  if(!db.uid||wasLoggedOut){db.uid=c.uid;db.name=c.name;db.loggedOut=false;unlocked=false}
-  if(!unlocked&&db.uid===c.uid&&!Caja.hasPin(c.uid)){
-   Object.assign(db,c);db.lastEpoch=Date.now();db.last=new Date().toLocaleString('es-CL');save();await pin(true)
-  }
-  if(unlocked)for(let r of pending().sort(byDate)){
+  if(!db.uid||db.loggedOut){Object.assign(db,c,{lastEpoch:Date.now(),last:new Date().toLocaleString('es-CL'),loggedOut:false});save()}
+  unlocked=true
+  for(let r of pending().sort(byDate)){
    let a=await api(r.d.kind?'mobile_apply':'mobile_sale',r.d)
    if(a?.error)r.error=a.error
    else if(a?.number){r.ref=a.number;r.status=a.status;r.result=a.result;r.dirty=true;delete r.error}
@@ -398,12 +384,11 @@ function thermalReceipt(){let t=ticketByKey(window.currentTicket);if(t)sendTherm
 function testPrinter(){if(!savePrinter())return;show('Prueba de impresión','<h3>AURIS SPA</h3><p>Prueba de impresora '+esc(printer.paper)+' mm</p><p>'+esc(format(stamp()))+'</p>');sendThermal('AURIS SPA\nPRUEBA DE IMPRESION\nPapel '+printer.paper+' mm\n'+format(stamp()))}
 function panel(){
  if(!access())return
- show('Panel de control',btn('Inventario','inventory()')+btn('Operaciones pendientes','pendingList()')+(db.cash?btn('Caja · Vouchers pendientes',"historyList('pending')")+btn('Cobrar voucher por UUID o QR','codePay()'):'')+btn('Impresoras','printerForm()')+btn('Bloquear caja','lockApp()')+btn('Abrir Odoo','Caja.online()'))
+ show('Panel de control',btn('Inventario','inventory()')+btn('Operaciones pendientes','pendingList()')+(db.cash?btn('Caja · Vouchers pendientes',"historyList('pending')")+btn('Cobrar voucher por UUID o QR','codePay()'):'')+btn('Impresoras','printerForm()')+btn('Abrir Odoo','Caja.online()'))
 }
-function lockApp(){unlocked=false;cart={};$('panel').close();draw()}
 async function logout(){
  if(busy)return
- if(pending().length)return AurisUI.notice('Sincroniza los pendientes antes de cerrar sesión. Puedes bloquear la caja.')
+ if(pending().length)return AurisUI.notice('Sincroniza los pendientes antes de cerrar sesión. Puedes bloquear la pantalla del dispositivo.')
  if(!await AurisUI.confirm('¿Cerrar la sesión de Odoo y de la caja?'))return
  db.loggedOut=true;unlocked=false;cart={};save();Caja.logout();if($('panel').open)$('panel').close();msg='Sesión cerrada';draw()
 }
@@ -411,7 +396,7 @@ window.updateReply=v=>{if(!manualOffline()&&v&&v!==VERSION&&v.split('.').map(Num
 $('update').onclick=()=>Caja.download()
 $('open').onclick=()=>Caja.online()
 $('logout').onclick=logout
-$('refresh').onclick=async()=>{if(db.uid&&!db.loggedOut&&!unlocked&&Caja.hasPin(db.uid))await unlockLocal();draw();sync()}
+$('refresh').onclick=()=>sync()
 document.querySelectorAll('[data-a],[data-page]').forEach(el=>el.onclick=e=>{
  e.preventDefault();let a=el.dataset.a||el.dataset.page
  if(a==='panel')panel()
@@ -422,19 +407,17 @@ document.querySelectorAll('[data-a],[data-page]').forEach(el=>el.onclick=e=>{
  else if(a==='pending')pendingList()
  else if(a==='all')catalog('buscar',true)
  else if(a==='low')inventory('low')
- else if(a==='ayuda')show('Ayuda','<p>Inicia sesión en Odoo y crea un PIN local. La caja usa el último catálogo durante una caída del servidor. En Inicio, activa el modo offline manual para pausar el envío aunque tengas conexión. El modo se conserva al cerrar la APK. Cuando vuelvas a conexión, se enviarán los pendientes tras el desbloqueo. Las existencias son estimadas hasta sincronizar. El voucher pendiente reserva; el stock físico se descuenta solo al registrar el pago.</p><p>Revisa los conflictos sin repetir cobros. Los administradores pueden registrar compras e inventario. Se necesita conexión para autorizar pagos bancarios y gestionar cuentas de Odoo.</p><p>Versión '+VERSION+'</p>')
+ else if(a==='ayuda')show('Ayuda','<p>Inicia sesión en Odoo y sincroniza una vez. No se solicita una clave adicional. La caja usa el último catálogo durante una caída del servidor. En Inicio, activa el modo offline manual para pausar el envío aunque tengas conexión. El modo se conserva al cerrar la APK. Cuando vuelvas a conexión, se enviarán los pendientes automáticamente. Las existencias son estimadas hasta sincronizar. El voucher pendiente reserva; el stock físico se descuenta solo al registrar el pago.</p><p>Revisa los conflictos sin repetir cobros. Los administradores pueden registrar compras e inventario. Se necesita conexión para autorizar pagos bancarios y gestionar cuentas de Odoo.</p><p>Versión '+VERSION+'</p>')
 })
 async function changeConnection(next){
  if(busy||next===Caja.mode()){draw();return false}
  if(!['public','local','offline'].includes(next)){draw();return false}
- if(next==='offline'&&(!db.uid||db.loggedOut||!Caja.hasPin(db.uid)||!db.lastEpoch||Date.now()-db.lastEpoch>MAX_DAYS*86400000)){
-  AurisUI.notice('Primero inicia sesión, sincroniza los datos y activa el PIN de contingencia en Odoo.');draw();return false
+ if(next==='offline'&&!authorizedLocal()){
+  AurisUI.notice('Primero inicia sesión y sincroniza los datos en Odoo.');draw();return false
  }
- const wasManual=manualOffline()
  if(!Caja.select(next)){AurisUI.notice('No se pudo guardar el modo de conexión.');draw();return false}
  if(next==='offline'){msg='Offline manual';draw();return true}
  msg='Cambiando conexión…';draw()
- if(wasManual&&db.uid&&!db.loggedOut&&!unlocked&&Caja.hasPin(db.uid))await pin(false)
  sync();return true
 }
 $('connection').value=Caja.mode()

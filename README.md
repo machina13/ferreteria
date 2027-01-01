@@ -1,6 +1,6 @@
 # Ferretería — AURIS POS con Odoo Community
 
-Sistema de punto de venta e inventario para una ferretería, con portal web en español y aplicación Android v0.6.4. El servidor central usa Odoo Community 19 y PostgreSQL; la caja móvil trabaja aun cuando el servidor está apagado.
+Sistema de punto de venta e inventario para una ferretería, con portal web en español y aplicación Android v0.6.5. El servidor central usa Odoo Community 19 y PostgreSQL; la caja móvil trabaja aun cuando el servidor está apagado.
 
 ## Funcionalidades
 
@@ -8,7 +8,7 @@ Sistema de punto de venta e inventario para una ferretería, con portal web en e
 - Emisión, cobro y entrega de vouchers; registro de operaciones por usuario.
 - Catálogo, compras, recepciones, inventario, márgenes y reportes según rol.
 - Android: modo automático ante la pérdida de conexión y **modo offline manual**, incluso con Internet disponible.
-- Cola local SQLite, identificación UUID, PIN de contingencia, recuperación después de cerrar la app, sincronización al reconectar y protección contra duplicados.
+- Cola local SQLite, identificación UUID, sesión local autorizada (7 días), sin clave adicional, recuperación después de cerrar la app, sincronización al reconectar y protección contra duplicados.
 - Comprobante interno, exportaciones CSV/XLSX, PDF e impresión ESC/POS compatible.
 - Comunicación HTTPS: red local o acceso remoto (dominio propio o alias Cloudflare).
 
