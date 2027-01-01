@@ -8,7 +8,7 @@ sales:'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
 help:'M6 8a6 6 0 1 1 9 5q-3 1-3 4m0 4v.2',
 home:'M3 10l9-8 9 8v12H3z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',menu:'M2 5h20M2 12h20M2 19h20'}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(e.dataset.icon==='help'?3.6:1.9)+'"><path d="'+icons[e.dataset.icon]+'"/></svg>')
-const VERSION='0.6.5',MAX_DAYS=7
+const VERSION='0.6.6',MAX_DAYS=7
 const manualOffline=()=>Caja.mode()==='offline'
 const networkAvailable=()=>{try{return typeof Caja.hasNetwork!=='function'||Caja.hasNetwork()}catch{return true}}
 let db=JSON.parse(Caja.read()),busy=false,reader=null,cart={},msg='Conectando…',unlocked=false,rpcSeq=0,waiters=new Map(),page='',fileContext='',batchDraft=null,printer={}
@@ -41,6 +41,7 @@ function project(){
    let a=r.d.data
    if(r.d.kind==='batch'&&a.mode==='productos')for(let p of r.preview||[])map.set(p.id,{...p})
    if(r.d.kind==='edit_product'&&map.has(a.id)){let p=map.get(a.id),gross=p.price?clp(a.price*p.gross/p.price):a.price,net=p.price?clp(a.price*p.net/p.price):a.price;Object.assign(p,{name:a.name,sku:a.sku,bar:a.bar,price:a.price,gross,net,tax:gross-net,cost:a.cost,brand:a.brand,family:a.family,supplier:a.supplier,active:a.active})}
+   if(r.d.kind==='edit_product_full'&&map.has(a.id)){let p=map.get(a.id),net=clp(a.tax_included?a.price/1.19:a.price),gross=clp(a.tax_included?a.price:a.price*1.19);if(a.count!==a.before){p.available+=a.count-p.stock;p.stock=a.count}Object.assign(p,{name:a.name,sku:a.sku,bar:a.bar,price:a.price,gross,net,tax:gross-net,cost:a.cost,brand:a.brand,family:a.family,supplier:a.supplier,supplier_id:a.supplier_id,unit:a.unit,unit_id:a.unit_id,description:a.description,location_note:a.location_note,minimum:a.minimum,active:a.active,purchase_tax:clp(a.cost*.19),purchase_gross:clp(a.cost*1.19),has_photo:a.remove_photo?false:!!a.photo||p.has_photo})}
    if(r.d.kind==='minimum'&&map.has(a.id))map.get(a.id).minimum=a.minimum
    if(r.d.kind==='adjust'&&map.has(a.id)){let p=map.get(a.id);p.available+=a.count-p.stock;p.stock=a.count}
    if(['receipt','receipt_new'].includes(r.d.kind))for(let x of r.preview||[]){let p=map.get(x.product)||[...map.values()].find(p=>p.sku===x.sku);if(p){p.stock+=x.qty;p.available+=x.qty}}
@@ -149,14 +150,15 @@ function pauseCamera(){stop();if($('video'))$('video').innerHTML=''}
 function scan(){pauseCamera();$('video').innerHTML='<video id="cam" muted playsinline></video>';reader=new ZXing.BrowserMultiFormatReader();reader.decodeFromVideoDevice(null,$('cam'),r=>{if(r&&reader)code(r.getText())}).catch(()=>{if($('video'))$('video').textContent='Revise permiso de cámara o ingrese el código.'})}
 function add(id,n){
  let p=products().find(p=>p.id===id);if(!p)return
+ if(pending().some(r=>r.d.kind==='edit_product_full'&&r.d.data.id===id))return AurisUI.notice('Este SKU tiene una edición pendiente; sincronice antes de venderlo.');
  let q=(cart[id]?.qty||0)+n;if(n>0&&q>p.available)return AurisUI.notice('Stock local insuficiente')
- if(q<=0)delete cart[id];else cart[id]={id,sku:p.sku,qty:q,name:p.name,price:p.price,gross:p.gross,net:p.net??p.gross}
+ if(q<=0)delete cart[id];else{if(!p.sale_tax_configured&&p.sale_tax_configured!==undefined)return AurisUI.notice('Actualice el catálogo: IVA 19% obligatorio');let i={id,sku:p.sku,qty:q,name:p.name,price:p.price,gross:p.gross,net:p.net??p.gross,tax_included:p.tax_included};if(p.sale_tax_configured){i.line_net=clp(q*p.price/(p.tax_included?1.19:1));i.line_total=clp(q*p.price*(p.tax_included?1:1.19))}cart[id]=i}
  list()
 }
-const total=items=>items.reduce((s,i)=>s+clp(i.qty*i.gross),0),net=items=>items.reduce((s,i)=>s+clp(i.qty*i.net),0)
+const total=items=>items.reduce((s,i)=>s+(i.line_total??clp(i.qty*i.gross)),0),net=items=>items.reduce((s,i)=>s+(i.line_net??clp(i.qty*i.net)),0)
 function list(){
  let q=val('q'),items=Object.values(cart)
- $('basket').innerHTML=items.map(i=>'<div class="row cardline"><button onclick="add('+i.id+',-1)">−</button>'+i.qty+' × '+esc(i.name)+'<b>'+money(i.gross*i.qty)+'</b></div>').join('')+(items.length?'<p>Neto '+money(net(items))+' · IVA '+money(total(items)-net(items))+'</p>'+btn('Generar voucher · '+money(total(items)),'issue()', 'orange'):'')
+ $('basket').innerHTML=items.map(i=>'<div class="row cardline"><button onclick="add('+i.id+',-1)">−</button>'+i.qty+' × '+esc(i.name)+'<b>'+money(i.line_total??i.gross*i.qty)+'</b></div>').join('')+(items.length?'<p>Neto '+money(net(items))+' · IVA '+money(total(items)-net(items))+'</p>'+btn('Generar voucher · '+money(total(items)),'issue()', 'orange'):'')
  let recent=[...new Set(ticketList().filter(t=>t.status.includes('Pagado')||t.status.includes('Pago por')).flatMap(t=>t.items.map(i=>i.id)))].slice(0,3).map(id=>products().find(p=>p.id===id)).filter(Boolean)
  let ps=q?findProducts(q):recent.length?recent:products().slice(0,5)
  $('list').innerHTML=(!q?'<h3>Productos disponibles / recientes</h3>':'')+(ps.map(p=>'<button class="row cardline" style="width:100%;text-align:left" onclick="add('+p.id+',1)"><span>'+esc(p.name)+'<small>'+esc(p.sku)+' · '+esc(p.bar)+' · Stock '+p.available+'</small></span><b>'+money(p.gross)+' ＋</b></button>').join('')||(q?'NO SE ENCONTRARON PRODUCTOS':'AÚN NO EXISTEN PRODUCTOS VENDIDOS'))
@@ -164,7 +166,7 @@ function list(){
 async function issue(){
  if(!access())return
  let items=Object.values(cart),sum=total(items);if(!items.length)return
- if(items.some(i=>!products().some(p=>p.id===i.id&&p.available>=i.qty&&p.price===i.price&&p.gross===i.gross)))return AurisUI.notice('Cambió el catálogo. Retire y vuelva a agregar el producto.')
+ if(items.some(i=>!products().some(p=>p.id===i.id&&p.available>=i.qty&&p.price===i.price&&p.gross===i.gross&&p.tax_included===i.tax_included)))return AurisUI.notice('Cambió el catálogo. Retire y vuelva a agregar el producto.')
  if(!await AurisUI.confirm('¿Generar voucher pendiente por '+money(sum)+'?'))return
  let d={key:uuid(),uid:uid(),paid:false,items,created:stamp()}
  if(!persist({d,sum},db.rows))return
@@ -173,12 +175,12 @@ async function issue(){
 function receipt(key){
  if(!access())return
  let t=ticketByKey(key);if(!t)return AurisUI.notice('Voucher no encontrado')
- show('Comprobante','<div id="slip"><h3>AURIS SPA · Ferretería Buin</h3><h4>'+esc(t.status.toUpperCase())+'</h4><p>'+esc(t.ref||'VOUCHER LOCAL')+'</p><small>'+esc(t.key)+'</small><p>'+esc(format(t.date))+' · '+esc(t.by)+'</p>'+t.items.map(i=>'<p>'+esc(i.sku)+' · '+esc(i.name)+'<br>'+i.qty+' × '+money(i.gross??(i.total/i.qty))+' = '+money(i.total??i.gross*i.qty)+'</p>').join('')+'<p>Neto '+money(t.net)+' · IVA '+money(t.total-t.net)+'</p><h2>'+money(t.total)+'</h2><p>'+esc(t.method||'')+'</p><p>'+esc(t.delivery?'Entrega '+(t.delivery.local?'por sincronizar':'confirmada')+' · '+t.delivery.by:'Entrega pendiente')+'</p><div id="qr"></div><p>Documento interno, sin validez tributaria.</p></div>'+
+ show('Comprobante','<div id="slip"><h3>AURIS SPA · Ferretería Buin</h3><h4>'+esc(t.status.toUpperCase())+'</h4><p>'+esc(t.ref||'VOUCHER LOCAL')+'</p><small>'+esc(t.key)+'</small><p>'+esc(format(t.date))+' · '+esc(t.by)+'</p>'+t.items.map(i=>'<p>'+esc(i.sku)+' · '+esc(i.name)+'<br>'+i.qty+' × '+money(i.gross??(i.total/i.qty))+' = '+money(i.total??i.line_total??i.gross*i.qty)+'</p>').join('')+'<p>Neto '+money(t.net)+' · IVA '+money(t.total-t.net)+'</p><h2>'+money(t.total)+'</h2><p>'+esc(t.method||'')+'</p><p>'+esc(t.delivery?'Entrega '+(t.delivery.local?'por sincronizar':'confirmada')+' · '+t.delivery.by:'Entrega pendiente')+'</p><div id="qr"></div><p>Documento interno, sin validez tributaria.</p></div>'+
  btn('Imprimir / PDF','Caja.print()', 'print')+btn('Compartir','shareReceipt()','print')+btn('Impresora térmica','thermalReceipt()','print')+(db.cash&&t.status==='Pendiente de pago'?btn('Confirmar pago','payForm()', 'orange')+btn('Anular voucher','cancelTicket()'):'')+(db.cash&&['Pagado','Pagado local','Pago por sincronizar'].includes(t.status)&&!t.delivery?btn('Confirmar entrega','confirmDelivery()'):'')+btn('Configuración impresoras','printerForm()'),'receipt')
  window.currentTicket=t.key
  try{let w=new ZXing.BrowserQRCodeSvgWriter();$('qr').appendChild(w.write(t.key,145,145))}catch(e){}
 }
-function receiptText(t){return 'AURIS SPA - Ferreteria Buin\n'+t.status+'\n'+(t.ref||'LOCAL')+'\n'+t.key+'\n'+format(t.date)+' - '+t.by+'\n'+t.items.map(i=>i.qty+' x '+i.sku+' '+i.name+' '+money(i.total??i.gross*i.qty)).join('\n')+'\nNeto '+money(t.net)+' IVA '+money(t.total-t.net)+'\nTOTAL '+money(t.total)+'\n'+(t.method||'')+'\nDocumento interno, sin validez tributaria.'}
+function receiptText(t){return 'AURIS SPA - Ferreteria Buin\n'+t.status+'\n'+(t.ref||'LOCAL')+'\n'+t.key+'\n'+format(t.date)+' - '+t.by+'\n'+t.items.map(i=>i.qty+' x '+i.sku+' '+i.name+' '+money(i.total??i.line_total??i.gross*i.qty)).join('\n')+'\nNeto '+money(t.net)+' IVA '+money(t.total-t.net)+'\nTOTAL '+money(t.total)+'\n'+(t.method||'')+'\nDocumento interno, sin validez tributaria.'}
 function shareReceipt(){let t=ticketByKey(window.currentTicket);if(t)Caja.share(receiptText(t))}
 function payForm(){
  if(!access('cash'))return
@@ -266,7 +268,7 @@ function productForm(id=0){
  if(!access('admin'))return
  let p=project().find(x=>x.id===id)||{},isEdit=!!id
  show(isEdit?'Editar producto':'Registrar producto',field('psku','SKU',p.sku)+field('pbar','Código de barras',p.bar)+field('pname','Descripción',p.name)+sel('pfam','Familia',['',...(db.families||[])],p.family)+field('pbrand','Marca',p.brand)+sel('psup','Proveedor',['',...suppliers()],p.supplier)+field('pcost','Costo neto',p.cost??'','number','min="0" step="any"')+
- (isEdit?field('pprice','Precio unitario Odoo',p.price,'number','min="0" step="any"')+sel('pactive','Estado',[{id:'true',name:'Activo'},{id:'false',name:'Inactivo'}],String(p.active)):field('pqty','Stock inicial',0,'number','min="0" step="any"')+sel('ptax','IVA compra',taxOptions('purchase'),'19')+field('pmargin','Margen % (vacío: usar regla)','','number','min="0" step="any"')+sel('psale','IVA venta',taxOptions('sale'),'19'))+btn('Guardar ficha','productCommit('+id+')','orange'))
+ (isEdit?field('pprice','Precio unitario Odoo',p.price,'number','min="0" step="any"')+sel('pactive','Estado',[{id:'true',name:'Activo'},{id:'false',name:'Inactivo'}],String(p.active)):field('pqty','Stock inicial',0,'number','min="0" step="any"')+sel('ptax','IVA compra obligatorio',['19'],'19')+field('pmargin','Margen % (vacío: usar regla)','','number','min="0" step="any"')+sel('psale','IVA venta obligatorio',['19'],'19'))+btn('Guardar ficha','productCommit('+id+')','orange'))
 }
 async function productCommit(id){
  let sku=val('psku').trim(),bar=val('pbar').trim(),name=val('pname').trim(),family=val('pfam'),brand=val('pbrand').trim(),supplier=val('psup'),cost=num('pcost')
@@ -316,10 +318,10 @@ function batchPreview(mode,rows){
    if(!db.families?.includes(r[7])||!r[8])issues.push('Familia o marca no configurada')
    if(!r[9])r[9]=String(marginFor(sku,r[7],r[8],sup))
    let m=nval(r[9]),st=nval(r[10])
-   if(!r[9]||!Number.isFinite(m)||m<0||m>10000||!r[10]||!taxOptions('sale').includes(String(st)))issues.push('Margen o IVA venta inválido')
+   if(t!==19||st!==19)issues.push('IVA de compra y venta del 19% obligatorio');if(!r[9]||!Number.isFinite(m)||m<0||m>10000||!r[10]||!taxOptions('sale').includes(String(st)))issues.push('Margen o IVA venta inválido')
    let price=c*(1+m/100),fg=clp(price*(1+st/100))
    expected=[gross,price,price*(1+st/100)]
-   preview.push({id:-(Date.now()*1000+i),sku,bar,name,stock:q,available:q,price,gross:fg,net:clp(price),tax:fg-clp(price),cost:c,family:r[7],brand:r[8],supplier:sup,sale_tax_configured:true,sale_tax_labels:[st+' %'],purchase_tax_configured:true,purchase_tax_labels:[t+' %'],purchase_tax:clp(c*t/100),purchase_gross:clp(gross),minimum:2,active:true,created:stamp(),last:'Alta por sincronizar'})
+   preview.push({id:-(Date.now()*1000+i),sku,bar,name,stock:q,available:q,price,gross:fg,net:clp(price),tax:fg-clp(price),cost:c,family:r[7],brand:r[8],supplier:sup,tax_included:false,sale_tax_configured:true,sale_tax_labels:[st+' %'],purchase_tax_configured:true,purchase_tax_labels:[t+' %'],purchase_tax:clp(c*t/100),purchase_gross:clp(gross),minimum:2,active:true,created:stamp(),last:'Alta por sincronizar'})
   }
   expected.forEach((v,j)=>{let idx=r.length-expected.length+j;if(r[idx]&&(!Number.isFinite(nval(r[idx]))||Math.abs(nval(r[idx])-v)>.5))issues.push('Importe '+hdr[idx]+' no coincide')})
   units+=q||0;sum+=(q||0)*(gross||0);if(issues.length)errors.push({row:i+2,sku,issues})

@@ -2,11 +2,20 @@ from odoo import models,fields,api,Command
 from odoo.exceptions import UserError
 import math, re,uuid
 from .delivery import delivery_update
+from .fiscal066 import vat19
 def check(v,msg):
     if not v: raise UserError(msg)
 class Product(models.Model):
     _inherit='product.product'
     auris_brand=fields.Char('Marca')
+class ProductTemplate(models.Model):
+    _inherit='product.template'
+    @api.constrains('taxes_id','supplier_taxes_id','available_in_pos','sale_ok')
+    def _auris_vat_required(self):
+        company=self.env.company
+        for p in self.filtered(lambda p:p.available_in_pos and p.sale_ok):
+            check(vat19(p.taxes_id,company,'sale') and vat19(p.supplier_taxes_id,company,'purchase'),'El catálogo POS requiere IVA de compra y venta del 19%')
+
 class Ticket(models.Model):
     _name='auris.ticket'
     _description='Registro de operaciones AURIS'
@@ -122,7 +131,7 @@ class Ticket(models.Model):
             return dict(expiry=str(t.create_date+timedelta(minutes=15)),id=t.id,number='AUR-'+str(t.id).zfill(6),kind=t.kind,status=t.status,data=t.payload,date=str(t.create_date),by=t.seller.name,cashier=t.cashier.name,updated=str(t.write_date),order=t.order.id,payment_date=str(t.order.date_order) if t.order else None)
         def product_version(p):
             import hashlib,json
-            return hashlib.sha256(json.dumps([p.name,p.default_code,p.barcode,p.lst_price,p.standard_price,p.auris_brand,p.pos_categ_ids.ids,p.seller_ids.mapped('partner_id').ids,p.active,str(p.write_date),str(p.product_tmpl_id.write_date)],ensure_ascii=False,default=str).encode()).hexdigest()
+            return hashlib.sha256(json.dumps([p.name,p.default_code,p.barcode,p.lst_price,p.standard_price,p.auris_brand,p.pos_categ_ids.ids,p.seller_ids.mapped('partner_id').ids,p.active,p.uom_id.id,p.description_sale,p.description_picking,p.taxes_id.ids,p.supplier_taxes_id.ids,str(p.write_date),str(p.product_tmpl_id.write_date)],ensure_ascii=False,default=str).encode()).hexdigest()
         if op=='mobile_snapshot':
             products=self.operate('catalog')
             for item in products:
@@ -137,7 +146,7 @@ class Ticket(models.Model):
             methods=[dict(id=m.id,name=m.name,cash=bool(m.is_cash_count)) for m in cfg.payment_method_ids if m.journal_id]
             out=dict(uid=u.id,name=u.name,admin=admin,cash=cash,products=products,tickets=tickets,methods=methods,server_time=str(now),session=cfg.current_session_id.state)
             if admin:
-                out.update(suppliers=[dict(id=x.id,name=x.name,vat=x.vat or '',version=str(x.write_date)) for x in e['res.partner'].search([('supplier_rank','>',0)])],
+                out.update(units=[dict(id=x.id,name=x.name) for x in e['uom.uom'].search([])],suppliers=[dict(id=x.id,name=x.name,vat=x.vat or '',version=str(x.write_date)) for x in e['res.partner'].search([('supplier_rank','>',0)])],
                     partners=[dict(id=x.id,name=x.name,vat=x.vat or '',phone=x.phone or '',email=x.email or '',supplier=x.supplier_rank>0,customer=x.customer_rank>0,active=x.active,version=str(x.write_date)) for x in e['res.partner'].with_context(active_test=False).search(['|',('supplier_rank','>',0),('customer_rank','>',0)],limit=3000)],
                     families=e['pos.category'].search([]).mapped('name'),taxes=[dict(id=x.id,amount=x.amount,type=x.type_tax_use,include=x.price_include) for x in e['account.tax'].search([('company_id','=',e.company.id),('amount_type','=','percent'),('type_tax_use','in',['sale','purchase'])])],
                     receipts=[dict(id=x.id,name=x.name,doc=x.origin or '',supplier=x.partner_id.name,lines=[dict(id=m.id,product=m.product_id.id,name=m.product_id.name,sku=m.product_id.default_code,qty=m.product_uom_qty,version=str(m.write_date)) for m in x.move_ids if m.state not in ('done','cancel')]) for x in e['stock.picking'].search([('picking_type_code','=','incoming'),('state','not in',['done','cancel'])],limit=500)],
@@ -237,6 +246,53 @@ class Ticket(models.Model):
                         check(not any(x['errors'] for x in result),'Errores en lote: '+ '; '.join(str(x['row'])+': '+', '.join(x['errors']) for x in result if x['errors'])[:800])
                         self.batch(mode,raw,True,key)
                         result=dict(count=len(result),mode=mode)
+                    elif kind=='edit_product_full':
+                        import base64
+                        p=P.with_context(active_test=False).browse(int(a['id'])).exists()
+                        check(len(p)==1 and p.available_in_pos and p.sale_ok,'Producto no encontrado')
+                        e.cr.execute('SELECT id FROM product_product WHERE id=%s FOR UPDATE',[p.id])
+                        e.cr.execute('SELECT id FROM product_template WHERE id=%s FOR UPDATE',[p.product_tmpl_id.id])
+                        p.invalidate_recordset();p.product_tmpl_id.invalidate_recordset()
+                        check(product_version(p)==a['version'],'Ficha cambió; sincronice y revise')
+                        sku=a['sku'].strip();bar=a['bar'].strip();name=a['name'].strip()
+                        check(sku and bar and name and a['brand'].strip(),'SKU, código, nombre y marca obligatorios')
+                        check(not P.with_context(active_test=False).search([('id','!=',p.id),'|',('barcode','=',bar),('default_code','=ilike',sku)],limit=1),'SKU o código duplicado')
+                        cost=float(a['cost']);price=float(a['price'])
+                        check(all(math.isfinite(x) and 0<=x<=1e12 for x in (cost,price)),'Importes inválidos')
+                        cat=e['pos.category'].search([('name','=',a['family'])],limit=2)
+                        sup=e['res.partner'].browse(int(a.get('supplier_id') or 0)).exists()
+                        unit=e['uom.uom'].browse(int(a['unit_id'])).exists()
+                        check(len(cat)==1 and unit and unit.active and (not sup or sup.active and sup.supplier_rank>0),'Categoría, proveedor o unidad inválidos')
+                        taxes=p.taxes_id.filtered(lambda x:x.company_id==e.company and x.active)
+                        check(vat19(taxes,e.company,'sale') and vat19(p.supplier_taxes_id,e.company,'purchase'),'IVA 19% obligatorio')
+                        check(bool(taxes.price_include)==bool(a['tax_included']),'Configuración fiscal cambió')
+                        m=p.orderpoint_ids.filtered(lambda x:x.location_id==loc)[:1]
+                        minimum=float(a['minimum']);count=float(a['count']);before=float(a['before'])
+                        check(all(math.isfinite(x) and 0<=x<=1e12 for x in (minimum,count)),'Stock o mínimo inválido')
+                        check((m.product_min_qty if m else None)==a.get('minimum_before'),'Punto de reorden cambió; sincronice')
+                        # Absolute stock count must be based on the same physical count.
+                        if count!=before:
+                            check(a.get('reason','').strip(),'Motivo de ajuste obligatorio')
+                            self.operate('adjust',dict(id=p.id,count=count,before=before,reason=a['reason'],key=str(uuid.uuid4())))
+                        if minimum!=(m.product_min_qty if m else None):
+                            self.operate('minimum',dict(id=p.id,minimum=minimum,key=str(uuid.uuid4())))
+                        vals=dict(name=name,default_code=sku,barcode=bar,lst_price=price,standard_price=cost,auris_brand=a['brand'].strip(),pos_categ_ids=[Command.set(cat.ids)],description_sale=a.get('description',''),description_picking=a.get('location_note',''),active=bool(a['active']))
+                        if p.uom_id!=unit:vals['uom_id']=unit.id
+                        if a.get('photo'):
+                            photo=a['photo'];check(isinstance(photo,str) and len(photo)<=900000,'Fotografía demasiado grande')
+                            try:raw=base64.b64decode(photo,validate=True)
+                            except Exception:raise UserError('Fotografía inválida')
+                            check(raw.startswith(b'\xff\xd8') or raw.startswith(b'\x89PNG\r\n\x1a\n') or (raw[:4]==b'RIFF' and raw[8:12]==b'WEBP'),'Formato de imagen inválido')
+                            vals['image_1920']=photo
+                        elif a.get('remove_photo'):vals['image_1920']=False
+                        p.write(vals)
+                        if sup:
+                            si=p.seller_ids.filtered(lambda x:x.partner_id==sup)[:1]
+                            seq=min(p.seller_ids.mapped('sequence') or [10])-1
+                            if si:si.write(dict(price=cost,sequence=seq))
+                            else:e['product.supplierinfo'].create(dict(partner_id=sup.id,product_tmpl_id=p.product_tmpl_id.id,price=cost,sequence=seq))
+                        else:check(not p.seller_ids,'Seleccione proveedor; no se eliminan referencias de compra')
+                        result=dict(id=p.id,sku=sku)
                     elif kind=='edit_product':
                         p=P.browse(int(a['id'])).exists()
                         check(len(p)==1 and product_version(p)==a['version'],'Ficha cambió; descargue la ficha y revise')
@@ -247,11 +303,11 @@ class Ticket(models.Model):
                         check(math.isfinite(price) and math.isfinite(cost) and price>=0 and cost>=0,'Importes inválidos')
                         cat=e['pos.category'].search([('name','=',a['family'])],limit=2)
                         sup=e['res.partner'].search([('name','=',a['supplier']),('supplier_rank','>',0)],limit=2)
-                        check(len(cat)==1 and len(sup)==1 and a['brand'].strip(),'Familia, marca y proveedor requeridos')
+                        check(len(cat)==1 and (len(sup)==1 or not p.seller_ids and a['supplier']=='SIN PROVEEDOR') and a['brand'].strip(),'Familia, marca y proveedor requeridos')
                         p.write(dict(name=name,default_code=sku,barcode=bar,lst_price=price,standard_price=cost,auris_brand=a['brand'],pos_categ_ids=[Command.set(cat.ids)],active=bool(a['active'])))
                         si=p.seller_ids.filtered(lambda x:x.partner_id==sup)[:1]
                         if si:si.write(dict(price=cost,sequence=0))
-                        else:e['product.supplierinfo'].create(dict(partner_id=sup.id,product_tmpl_id=p.product_tmpl_id.id,price=cost,sequence=0))
+                        elif sup:e['product.supplierinfo'].create(dict(partner_id=sup.id,product_tmpl_id=p.product_tmpl_id.id,price=cost,sequence=0))
                         result=dict(id=p.id,sku=sku)
                     elif kind in ('receipt','receipt_new'):
                         if kind=='receipt_new':
@@ -327,7 +383,7 @@ class Ticket(models.Model):
                     items.append(dict(i,id=p.id))
                 v=self.operate('venta',dict(d,items=items))
                 t=T.browse(v['id'])
-                check(all(any(i['id']==x['id'] and e.company.currency_id.round(i['gross']*x['qty'])==x['total'] and i['price']==x['price'] for i in items) for x in t.payload['lines']),'Precio o IVA cambió. Revisar en caja')
+                check(all(any(i['id']==x['id'] and e.company.currency_id.round(i.get('line_total',i['gross']*x['qty']))==x['total'] and i['price']==x['price'] for i in items) for x in t.payload['lines']),'Precio o IVA cambió. Revisar en caja')
                 if d['paid']:
                     method=cfg.payment_method_ids.filtered(lambda m:m.is_cash_count and m.journal_id)[:1]
                     check(cash and method,'Requiere caja autorizada y método efectivo')
@@ -354,8 +410,9 @@ class Ticket(models.Model):
                 taxes=p.taxes_id.filtered(lambda a:a.company_id==e.company and a.active)
                 calc=taxes.compute_all(p.lst_price,e.company.currency_id,1,product=p)
                 purchase=p.supplier_taxes_id.filtered(lambda a:a.company_id==e.company and a.active) if admin else e['account.tax']
-                fiscal=dict(net=calc['total_excluded'],gross=calc['total_included'],tax=calc['total_included']-calc['total_excluded'],sale_tax_configured=bool(taxes),sale_tax_labels=taxes.mapped('name'))
+                fiscal=dict(net=calc['total_excluded'],gross=calc['total_included'],tax=calc['total_included']-calc['total_excluded'],sale_tax_configured=vat19(taxes,e.company,'sale'),tax_included=bool(taxes and taxes.price_include),sale_tax_labels=taxes.mapped('name'))
                 if admin:
+                    fiscal.update(description=p.description_sale or '',location_note=p.description_picking or '',unit_id=p.uom_id.id,has_photo=bool(p.image_128),supplier_id=sup.partner_id.id or False)
                     cost=p.standard_price
                     pc=purchase.compute_all(cost,e.company.currency_id,1,product=p)
                     profit=calc['total_excluded']-cost
@@ -393,6 +450,7 @@ class Ticket(models.Model):
                 check(p.with_context(location=loc.id).free_qty-held(t.id if op=='pay' else 0).get(p.id,0)>=n,'Stock insuficiente: '+p.name)
                 taxes=p.taxes_id.filtered(lambda a:a.company_id==e.company)
                 price=next((z['price'] for z in t.payload['lines'] if z['id']==p.id),p.lst_price) if op=='pay' and t.payload.get('approved_price') else p.lst_price
+                check(vat19(taxes,e.company,'sale'),'Producto sin IVA 19%: '+p.display_name)
                 calc=taxes.compute_all(price,e.company.currency_id,n,product=p)
                 lines.append(dict(id=p.id,qty=n,sku=p.default_code,name=p.name,price=price,net=calc['total_excluded'],total=calc['total_included'],taxes=taxes.ids))
             data=dict(lines=lines,total=sum(x['total'] for x in lines),net=sum(x['net'] for x in lines))
@@ -414,7 +472,7 @@ class Ticket(models.Model):
             for method,amount in payments: order.add_payment(dict(pos_order_id=order.id,payment_method_id=method.id,amount=amount,payment_date=fields.Datetime.now()))
             order._process_saved_order(False)
             check(order.state=='paid' and all(m.state=='done' for m in order.picking_ids) and order.picking_ids,'No se completó el movimiento')
-            t.write(dict(status='Pagado',order=order.id,cashier=u.id,payload=dict(data,**{k:t.payload[k] for k in ('mobile','approved_price') if k in t.payload},method=' + '.join('%s $%d'%(m.name,a) for m,a in payments))))
+            t.write(dict(status='Pagado',order=order.id,cashier=u.id,payload=dict(data,**{k:t.payload[k] for k in ('mobile','approved_price','fiscal_migration') if k in t.payload},method=' + '.join('%s $%d'%(m.name,a) for m,a in payments))))
             return info(t)
         check(admin,'Solo administrador')
         if op=='adjust':
@@ -527,6 +585,7 @@ class Ticket(models.Model):
                 cat=e['pos.category'].search([('name','=',family)],limit=2)
                 if len(cat)!=1 or not brand:err.append('Falta familia válida o marca')
                 saleid,srate=iva(st,'sale')
+                if rate!=19 or srate!=19:err.append('IVA de compra y venta del 19% obligatorio')
                 if not margin:
                     rules=__import__('json').loads(e['ir.config_parameter'].sudo().get_param('auris.margin_rules','[]'))
                     values={'sku':sku,'family':family,'brand':brand,'supplier':partner,'general':''}

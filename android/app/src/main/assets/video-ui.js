@@ -4,7 +4,7 @@ const toDay060=v=>{if(!v)return '';try{return new Intl.DateTimeFormat('sv-SE',{t
 const appDraw060=draw;
 draw=function(){appDraw060();let ok=db.uid&&!db.loggedOut&&unlocked,ts=ok?ticketList().filter(t=>['Pagado','Pagado local','Pago por sincronizar'].includes(t.status)&&toDay060(t.paymentDate||t.date)===appDay060()):[];$('total').textContent=ok?money(ts.reduce((s,t)=>s+t.total,0)):'—';$('daily-units').textContent=ok?ts.reduce((s,t)=>s+t.items.reduce((a,i)=>a+Number(i.qty||0),0),0):'—';$('pending-now').textContent='Pendientes: '+(ok?pending().length:'—')};
 const nav060=document.querySelector('nav'),home060=nav060.querySelector('[data-page=inicio]');home060.setAttribute('aria-current','page');nav060.addEventListener('click',e=>{let b=e.target.closest('button,a');if(b){nav060.querySelectorAll('button,a').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page')}});$('panel').addEventListener('close',()=>{nav060.querySelectorAll('button,a').forEach(x=>x.removeAttribute('aria-current'));home060.setAttribute('aria-current','page')});
-function skuActions060(p){return db.admin?'<div class="sku-actions"><button class="primary" onclick="skuHistory060('+p.id+',false)">Historial</button><button onclick="skuHistory060('+p.id+',true)">Estadísticas</button>'+(p.id>0?'<button onclick="productForm('+p.id+')">Editar</button>':'')+'<button class="danger" onclick="adjust('+p.id+')">Ajustar stock</button>'+(p.id>0?'<button class="danger" onclick="toggle060('+p.id+')">'+(p.active?'Desactivar':'Activar')+'</button>':'')+'</div>':''}
+function skuActions060(p){return db.admin?'<div class="sku-actions"><button class="primary" onclick="skuHistory060('+p.id+',false)">Historial</button><button onclick="skuHistory060('+p.id+',true)">Estadísticas</button>'+(p.id>0?'<button onclick="productForm('+p.id+')">Editar producto</button>':'')+'<button class="danger" onclick="adjust('+p.id+')">Ajustar stock</button>'+(p.id>0?'<button class="danger" onclick="toggle060('+p.id+')">'+(p.active?'Desactivar':'Activar')+'</button>':'')+'</div>':''}
 const detail060=detail;
 detail=function(id){detail060(id);let p=project().find(x=>x.id===id);if(p&&db.uid&&!db.loggedOut&&unlocked)$('content').insertAdjacentHTML('beforeend',skuActions060(p))};
 const catalog060=catalog;
@@ -14,7 +14,7 @@ function skuHistory060(id,stats){if(!access('admin'))return;let p=project().find
 const shop060=shop;
 shop=function(){shop060();if(page!=='shop'||!$('q')||!unlocked)return;let ps=products().filter(p=>p.minimum!=null&&p.stock<p.minimum).slice(0,5);if(ps.length){let x=document.createElement('div');x.className='sale-alert';x.textContent='ATENCIÓN: productos que requieren reposición · '+ps.map(p=>p.sku+' ('+p.stock+'/'+p.minimum+')').join(' · ');$('content').prepend(x)}$('content').insertAdjacentHTML('beforeend',btn('Productos pendientes de entrega','deliveries060()'))};
 const list060=list;
-list=function(){list060();if(!Object.keys(cart).length||!$('basket'))return;let items=Object.values(cart);$('basket').innerHTML=items.map(i=>'<div class="row cardline"><span>'+esc(i.sku)+' · '+esc(i.name)+'<small>'+money(i.gross)+' / unidad</small></span><div class="sku-actions"><button onclick="add('+i.id+',-1)">−</button><b>'+i.qty+'</b><button onclick="add('+i.id+',1)">+</button><button class="danger" onclick="remove060('+i.id+')">Eliminar</button></div><b>'+money(i.gross*i.qty)+'</b></div>').join('')+'<div class="sale-total"><div><span>Neto</span><b>'+money(net(items))+'</b></div><div><span>IVA</span><b>'+money(total(items)-net(items))+'</b></div><div><span>Total</span><b>'+money(total(items))+'</b></div></div>'+btn('Eliminar venta','clear060()')+btn('Generar voucher interno · '+money(total(items)),'issue()','orange')};
+list=function(){list060();if(!Object.keys(cart).length||!$('basket'))return;let items=Object.values(cart);$('basket').innerHTML=items.map(i=>'<div class="row cardline"><span>'+esc(i.sku)+' · '+esc(i.name)+'<small>'+money(i.gross)+' / unidad</small></span><div class="sku-actions"><button onclick="add('+i.id+',-1)">−</button><b>'+i.qty+'</b><button onclick="add('+i.id+',1)">+</button><button class="danger" onclick="remove060('+i.id+')">Eliminar</button></div><b>'+money(i.line_total??i.gross*i.qty)+'</b></div>').join('')+'<div class="sale-total"><div><span>Neto</span><b>'+money(net(items))+'</b></div><div><span>IVA</span><b>'+money(total(items)-net(items))+'</b></div><div><span>Total</span><b>'+money(total(items))+'</b></div></div>'+btn('Eliminar venta','clear060()')+btn('Generar voucher interno · '+money(total(items)),'issue()','orange')};
 function remove060(id){delete cart[id];list()}
 async function clear060(){if(await AurisUI.confirm('¿Eliminar carrito sin emitir voucher?')){cart={};list()}}
 function deliveries060(){if(!access())return;let ts=ticketList().filter(t=>['Pagado','Pagado local','Pago por sincronizar'].includes(t.status)&&!t.delivery);show('Productos pendientes de entrega','<p>Vouchers pagados sin entrega confirmada. Los cobros locales deben sincronizarse.</p>'+ts.map(t=>'<div class="delivery-card"><b>'+esc(t.ref||'Voucher local')+'</b><small>'+esc(t.by)+' · '+esc(format(t.date))+'</small>'+t.items.map(i=>'<p>'+esc(i.sku)+' · '+esc(i.name)+' × '+i.qty+' · Entregadas '+(t.deliveryLines?.[i.id]||0)+'</p>').join('')+btn('Abrir voucher',"receipt('"+t.key+"')")+(db.cash?btn('Registrar entrega',"deliveryForm060('"+t.key+"')"):'')+'</div>').join('')+(ts.length?'':'<p>No hay entregas pendientes.</p>')+'<p>Registra cantidades parciales o completas; se conserva el saldo pendiente.</p>')}
@@ -122,3 +122,52 @@ catalog=function(mode='buscar',all=false){
 };
 
 document.querySelector('.admin-fold')?.addEventListener('click',e=>{if(e.target.closest('button,a'))e.currentTarget.open=false});
+
+function editMarkup066(p,s){
+ const attr=v=>esc(v??'').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+ const inp=(id,label,value,type='text')=>'<label>'+esc(label)+'<input id="f66'+id+'" type="'+type+'" value="'+attr(value)+'" '+(type==='number'?'step="any" min="0"':'')+'></label>';
+ const select=(id,label,options,value)=>'<label>'+esc(label)+'<select id="f66'+id+'">'+options.map(x=>'<option value="'+attr(x.id)+'" '+(String(x.id)===String(value)?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label>';
+ const families=[...new Set([p.family,...(s.families||[])])].filter(Boolean).map(x=>({id:x,name:x}));
+ return '<section class="edit066"><h2>Identificación</h2><div class="inline-fields">'+inp('sku','SKU',p.sku)+inp('bar','Código de barras',p.bar)+inp('name','Nombre del producto',p.name)+inp('description','Descripción de venta',p.description)+select('family','Categoría',families,p.family)+inp('brand','Marca',p.brand)+select('supplier','Proveedor',[{id:0,name:'Sin proveedor'},...(s.suppliers||[])],p.supplier_id||0)+select('unit','Unidad de medida',s.units||[],p.unit_id)+inp('location','Ubicación / referencia',p.location_note)+select('active','Estado',[{id:1,name:'Activo'},{id:0,name:'Inactivo'}],p.active?1:0)+'</div><h2>Precios y márgenes</h2><div class="inline-fields">'+inp('cost','Costo neto',p.cost,'number')+inp('markup','Recargo sobre costo (%)',p.markup_pct??0,'number')+inp('margin','Margen sobre venta (%)',p.margin_pct??0,'number')+inp('net','Precio neto',p.net,'number')+inp('gross','Precio final con IVA',p.gross,'number')+'</div><div class="fiscal-card" id="f66calc"></div><p>IVA de compra y venta: <b>19% obligatorio</b>. El IVA y la utilidad se calculan automáticamente.</p><h2>Inventario</h2><div class="inline-fields">'+inp('count','Stock físico',p.stock,'number')+inp('minimum','Punto de reorden',p.minimum??2,'number')+inp('reason','Motivo (obligatorio si cambia stock)','')+'</div><h2>Fotografía</h2><p id="f66photoStatus">'+(p.has_photo?'Fotografía registrada':'Sin fotografía')+'</p><div id="f66photoSlot"></div><label><input type="checkbox" id="f66remove"> Eliminar fotografía existente</label><button type="button" id="f66save" class="print">Guardar todos los cambios</button><button type="button" id="f66cancel" class="row">Volver a búsqueda</button><div id="f66result" aria-live="polite"></div></section>';
+}
+function wireEdit066(p,s,commit,back,photoControl){
+ const el=k=>$('f66'+k),value=k=>el(k).value.trim(),num=k=>value(k)===''?NaN:Number(value(k));
+ let price=Number(p.price),photo='',busy=false,key=crypto.randomUUID(),valid=true;const created=new Date().toISOString();
+ const round=n=>Math.round((n+Number.EPSILON)*100)/100,cl=n=>Math.round(n+1e-8);
+ const calc=source=>{
+  const c=num('cost');let n=price/(p.tax_included?1.19:1);
+  if(source==='net')n=num('net');if(source==='gross')n=num('gross')/1.19;
+  if(source==='markup')n=c*(1+num('markup')/100);
+  if(source==='margin'){const m=num('margin');n=m<100?c/(1-m/100):NaN}
+  if(!Number.isFinite(n)||n<0||!Number.isFinite(c)||c<0){el('calc').textContent='Revise los importes y el margen.';valid=false;return}
+  valid=true;if(source!=='cost'&&source!=='init')price=round(n*(p.tax_included?1.19:1));
+  n=price/(p.tax_included?1.19:1);const net=cl(n),gross=cl(price*(p.tax_included?1:1.19)),profit=net-c;
+  el('net').value=net;el('gross').value=gross;el('markup').value=c?round(100*profit/c):0;el('margin').value=net?round(100*profit/net):0;
+  el('calc').innerHTML='<b>IVA venta: '+money(gross-net)+'</b> · IVA compra: '+money(cl(c*.19))+'<br>Utilidad bruta unitaria: '+money(profit)+' · Margen real: '+(net?round(100*profit/net):0)+' %';
+ };
+ for(const k of ['cost','net','gross','markup','margin']){el(k).onchange=()=>calc(k);if(k==='markup'||k==='margin')el(k).removeAttribute('min')}
+ calc('init');
+ photoControl(el('photoSlot'),raw=>{photo=raw;el('remove').checked=false;el('photoStatus').textContent='Nueva fotografía seleccionada'});
+ el('cancel').onclick=back;
+ el('save').onclick=async()=>{
+  if(busy)return;
+  const data={id:p.id,version:p.version,sku:value('sku'),bar:value('bar'),name:value('name'),description:value('description'),family:value('family'),brand:value('brand'),supplier_id:Number(value('supplier')),supplier:el('supplier').selectedOptions[0]?.textContent||'SIN PROVEEDOR',unit_id:Number(value('unit')),unit:el('unit').selectedOptions[0]?.textContent||'',location_note:value('location'),active:value('active')==='1',cost:num('cost'),price,tax_included:!!p.tax_included,count:num('count'),before:p.stock,minimum:num('minimum'),minimum_before:p.minimum??null,reason:value('reason'),photo,remove_photo:el('remove').checked};
+  if(!valid||!data.sku||!data.bar||!data.name||!data.family||!data.brand||!data.unit_id||![data.cost,price,data.count,data.minimum].every(n=>Number.isFinite(n)&&n>=0)||data.count!==data.before&&!data.reason){el('result').textContent='Complete los campos obligatorios y el motivo del ajuste.';return}
+  if(!await AurisUI.confirm('¿Guardar la ficha completa?'))return;busy=true;el('save').disabled=true;
+  try{await commit(data,key,created);back(data.sku,p.id)}catch(e){el('result').textContent=e.message}finally{busy=false;if(el('save'))el('save').disabled=false}
+ };
+}
+
+function backEdit066(sku,id){catalog('buscar');if(sku&&$('q')){$('q').value=sku;$('q').oninput();document.querySelector('[data-sku-id="'+id+'"]')?.click()}}
+const create066=productForm;
+productForm=function(id=0){
+ if(!id)return create066(id);
+ if(!access('admin'))return;
+ const p=project().find(x=>x.id===id);if(!p)return;
+ if(!p.version||!p.unit_id||!p.sale_tax_configured)return AurisUI.notice('Sincronice el catálogo actualizado antes de editar.');
+ if(pending().some(r=>['edit_product','edit_product_full'].includes(r.d.kind)&&r.d.data.id===id))return AurisUI.notice('Ya hay una edición pendiente de sincronizar para este SKU.');
+ show('Editar producto · '+p.sku,editMarkup066(p,db),'edit066');
+ wireEdit066(p,db,async data=>{if(!queue('edit_product_full',data))throw Error('No se guardaron los cambios.');},backEdit066,(mount,done)=>{mount.innerHTML=btn('Seleccionar fotografía','Caja.pickPhoto()');window.editPhoto066=done});
+};
+const returnPhoto066=window.photoReply060;
+window.photoReply060=raw=>{if(page==='edit066'&&$('f66photoStatus')&&window.editPhoto066)window.editPhoto066(raw);else returnPhoto066(raw)};

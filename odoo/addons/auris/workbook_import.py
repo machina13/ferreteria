@@ -83,7 +83,7 @@ def import_book(env,raw,commit=False,key='',expected=''):
    return list(sh.iter_rows(max_col=n,values_only=True))
   cfg=rows('Config_Margenes',3);params={text(r[0]):r[1] for r in cfg}
   general=pct(params.get('Margen_General_Defecto'),'Margen general');iva=pct(params.get('IVA_Chile'),'IVA')
-  need(iva<=1,'IVA debe ser porcentaje entre 0 y 100')
+  need(abs(iva-.19)<1e-8,'IVA de compra y venta del 19% obligatorio')
   category={}
   for r in cfg[8:]:
    if text(r[0]) and r[1] not in (None,''):

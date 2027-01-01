@@ -67,3 +67,10 @@ nav{z-index:5;background:#075795}nav button:first-child{background:transparent}n
 .fiscal-grid b{color:#173a5d;font-size:14px;overflow-wrap:anywhere}
 .fiscal-admin{border-top:1px solid #dbe7f3;margin-top:8px}
 .fiscal-warning{color:#854000;background:#fff0dc;border-radius:8px;padding:9px;font-size:12px}
+
+.edit066{max-width:850px;margin:0 auto;display:grid;gap:10px}
+.edit066 h2{font-size:18px;color:#075795;border-bottom:1px solid #dbe7f3;padding-bottom:6px;margin:10px 0 0}
+.edit066 .inline-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.edit066 .inline-fields label{min-width:0;font-weight:600}
+.edit066 .inline-fields input,.edit066 .inline-fields select{width:100%;box-sizing:border-box}
+.edit066 #f66save{background:#ff8700;color:white;font-weight:bold;padding:14px;border-radius:10px}

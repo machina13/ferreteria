@@ -4,7 +4,7 @@ const empty='NO HAY REGISTROS DISPONIBLES',btn=(k,t)=>'<button class="row" data-
 let catalog=[],meta={},basket={},lock=false,key,stream
 const queueKey=()=> 'auris.buin.'+uid,queue=()=>JSON.parse(localStorage.getItem(queueKey())||'[]')
 const low=p=>p.active&&p.minimum!==null&&p.stock<p.minimum
-const search=(s,all=catalog)=>{s=s.trim().toLowerCase();return s?all.filter(p=>[p.sku,p.bar,p.name].some(x=>x.toLowerCase().includes(s))).sort((a,b)=>score(a)-score(b)):[];function score(p){let k=p.sku.toLowerCase();return k===s?0:p.bar===s?1:k.startsWith(s)?2:k.includes(s)?3:4}}
+const search=(s,all=catalog)=>{s=s.trim().toLowerCase();return s?all.filter(p=>[p.sku,p.bar,p.name].some(x=>x.toLowerCase().includes(s))).sort((a,b)=>score(a,s)-score(b,s)):[];function score(p,s){let k=p.sku.toLowerCase();return k===s?0:p.bar===s?1:k.startsWith(s)?2:k.includes(s)?3:4}}
 async function refresh(){
  [board,catalog,meta]=await Promise.all([api('board'),api('catalog'),api('tickets')])
  $('total').textContent=sales.length;$('count').textContent=catalog.length;$('orders').textContent=catalog.filter(low).length;$('empty').textContent=tasks().length

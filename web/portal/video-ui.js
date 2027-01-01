@@ -10,7 +10,7 @@ const nav060=document.querySelector('nav'),home060=nav060.querySelector('[data-p
 nav060.addEventListener('click',e=>{let b=e.target.closest('button,a');if(b){nav060.querySelectorAll('button,a').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page')}});
 panel.addEventListener('close',()=>{nav060.querySelectorAll('button,a').forEach(x=>x.removeAttribute('aria-current'));home060.setAttribute('aria-current','page')});
 const sb060=(op,id,label,style='')=>'<button class="'+style+'" data-a="'+op+':'+Number(id)+'">'+label+'</button>';
-function skuActions060(p){return meta.admin?'<div class="sku-actions">'+sb060('skuhistory',p.id,'Historial','primary')+sb060('skustats',p.id,'Estadísticas')+sb060('skuedit',p.id,'Editar')+sb060('adjust',p.id,'Ajustar stock','danger')+sb060('skutoggle',p.id,p.active?'Desactivar':'Activar','danger')+'</div>':''}
+function skuActions060(p){return meta.admin?'<div class="sku-actions">'+sb060('skuhistory',p.id,'Historial','primary')+sb060('skustats',p.id,'Estadísticas')+sb060('skuedit',p.id,'Editar producto')+sb060('adjust',p.id,'Ajustar stock','danger')+sb060('skutoggle',p.id,p.active?'Desactivar':'Activar','danger')+'</div>':''}
 const rows060=rows;
 rows=function(ps,kind='detail'){if(kind!=='detail')return rows060(ps,kind);return ps.map(p=>'<section class="sku-summary"><button class="row" data-a="detail:'+Number(p.id)+'"><span>'+esc(p.sku)+' · '+esc(p.name)+'<small>'+esc(p.brand)+' · '+esc(p.supplier)+'<br>Stock '+qty(p.stock)+' · Mín. '+(p.minimum??'—')+' · '+(p.active?'ACTIVO':'INACTIVO')+'</small></span><b>'+money(p.gross??p.price)+'</b></button>'+skuActions060(p)+'</section>').join('')||empty};
 const draw060=draw;
@@ -32,7 +32,7 @@ async function edit060(id){
 }
 
 async function new060(mount=null){
- if(!admin060())return;const s=await api('mobile_snapshot'),tax=t=>[...new Set((s.taxes||[]).filter(x=>x.type===t&&!x.include&&x.amount>=0).map(x=>String(x.amount)))];
+ if(!admin060())return;const s=await api('mobile_snapshot'),tax=t=>[...new Set((s.taxes||[]).filter(x=>x.type===t&&!x.include&&x.amount===19).map(x=>String(x.amount)))];
  const formHTML='<div class="inline-fields">'+f060('nSku','SKU único')+f060('nBar','EAN/UPC')+f060('nName','Descripción')+sel060('nFam','Familia',s.families||[])+f060('nBrand','Marca')+sel060('nSup','Proveedor',(s.suppliers||[]).map(x=>x.name))+f060('nCost','Costo neto','','number')+f060('nQty','Stock inicial',0,'number')+sel060('nTax','IVA compra',tax('purchase'),'19')+sel060('nSale','IVA venta',tax('sale'),'19')+f060('nMargin','Recargo sobre costo (%)',20,'number')+f060('nNet','Precio neto','','number')+f060('nGross','Precio con IVA','','number')+'</div><div id="nFiscal" aria-live="polite"></div><p id="nMin"></p><button id="nSave" class="print">Validar ficha</button><div id="nResult"></div>'; if(mount){if(!mount.isConnected)return;mount.innerHTML=formHTML}else display('Crear producto / familia',formHTML);
  const update=()=>{let c=n060('nCost'),m=n060('nMargin'),t=n060('nSale');if([c,m,t].every(Number.isFinite)&&c>=0&&m>=0){$('nNet').value=(c*(1+m/100)).toFixed(2);$('nGross').value=(c*(1+m/100)*(1+t/100)).toFixed(2)}$('nFiscal').innerHTML=fiscalPreview063(c,m,t,n060('nTax'));$('nMin').textContent='Punto de reorden inicial: 2 unidades. Ajustable después del alta.'};
  ['nCost','nMargin','nSale','nTax','nQty'].forEach(x=>$(x).oninput=update);const calc=from=>{let c=n060('nCost'),n=n060(from);if(from==='nGross')n/=1+n060('nSale')/100;if(c>0&&n>=c){$('nMargin').value=((n/c-1)*100).toFixed(6);update()}};$('nNet').onchange=()=>calc('nNet');$('nGross').onchange=()=>calc('nGross');update();
@@ -93,7 +93,7 @@ const posDraw060=draw;
 draw=function(){if(!$('basket'))return;posDraw060();let items=Object.entries(basket);if(!items.length)return;
  const valid=items.every(([id])=>taxCatalog060.has(+id));
  $('basket').innerHTML=items.map(([id,n])=>{let p=get(id),q=taxCatalog060.get(+id);return '<div class="row"><span>'+esc(p.sku)+' · '+esc(p.name)+'<small>'+money(q?.gross??p.price)+' / unidad</small></span><div class="sku-actions">'+sb060('stepcart',id,'−')+'<b>'+qty(n)+'</b><button data-a="stepplus:'+id+'">+</button>'+sb060('add',id,'Cantidad')+sb060('remove',id,'Eliminar','danger')+'</div></div>'}).join('');
- if(valid){const nt=items.reduce((s,[id,n])=>s+taxCatalog060.get(+id).net*n,0),gt=items.reduce((s,[id,n])=>s+taxCatalog060.get(+id).gross*n,0);$('basket').insertAdjacentHTML('beforeend','<div class="sale-total"><div><span>Neto estimado</span><b>'+money(nt)+'</b></div><div><span>IVA / impuestos estimados</span><b>'+money(gt-nt)+'</b></div><div><span>Total estimado</span><b>'+money(gt)+'</b></div></div>')}
+ if(valid){const nt=items.reduce((s,[id,n])=>s+Math.round(taxCatalog060.get(+id).price*n/(taxCatalog060.get(+id).tax_included?1.19:1)+1e-8),0),gt=items.reduce((s,[id,n])=>s+Math.round(taxCatalog060.get(+id).price*n*(taxCatalog060.get(+id).tax_included?1:1.19)+1e-8),0);$('basket').insertAdjacentHTML('beforeend','<div class="sale-total"><div><span>Neto estimado</span><b>'+money(nt)+'</b></div><div><span>IVA / impuestos estimados</span><b>'+money(gt-nt)+'</b></div><div><span>Total estimado</span><b>'+money(gt)+'</b></div></div>')}
  $('basket').insertAdjacentHTML('beforeend','<p class="muted">Importes finales calculados y revalidados por Odoo al emitir.</p><button class="row" data-a="clearcart">Eliminar venta</button><button class="print" data-a="emit">Generar voucher interno</button>');
 };
 const find060=find;
@@ -159,3 +159,47 @@ find=function(mode){
 const sidebarSearch=document.querySelector('.desktop-nav [data-a=all]');if(sidebarSearch){const b=document.createElement('button');b.dataset.a='buscar';b.textContent='Buscar producto';sidebarSearch.before(b)}
 
 document.querySelector('.admin-fold')?.addEventListener('click',e=>{if(e.target.closest('button,a'))e.currentTarget.open=false});
+
+function editMarkup066(p,s){
+ const attr=v=>esc(v??'').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+ const inp=(id,label,value,type='text')=>'<label>'+esc(label)+'<input id="f66'+id+'" type="'+type+'" value="'+attr(value)+'" '+(type==='number'?'step="any" min="0"':'')+'></label>';
+ const select=(id,label,options,value)=>'<label>'+esc(label)+'<select id="f66'+id+'">'+options.map(x=>'<option value="'+attr(x.id)+'" '+(String(x.id)===String(value)?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label>';
+ const families=[...new Set([p.family,...(s.families||[])])].filter(Boolean).map(x=>({id:x,name:x}));
+ return '<section class="edit066"><h2>Identificación</h2><div class="inline-fields">'+inp('sku','SKU',p.sku)+inp('bar','Código de barras',p.bar)+inp('name','Nombre del producto',p.name)+inp('description','Descripción de venta',p.description)+select('family','Categoría',families,p.family)+inp('brand','Marca',p.brand)+select('supplier','Proveedor',[{id:0,name:'Sin proveedor'},...(s.suppliers||[])],p.supplier_id||0)+select('unit','Unidad de medida',s.units||[],p.unit_id)+inp('location','Ubicación / referencia',p.location_note)+select('active','Estado',[{id:1,name:'Activo'},{id:0,name:'Inactivo'}],p.active?1:0)+'</div><h2>Precios y márgenes</h2><div class="inline-fields">'+inp('cost','Costo neto',p.cost,'number')+inp('markup','Recargo sobre costo (%)',p.markup_pct??0,'number')+inp('margin','Margen sobre venta (%)',p.margin_pct??0,'number')+inp('net','Precio neto',p.net,'number')+inp('gross','Precio final con IVA',p.gross,'number')+'</div><div class="fiscal-card" id="f66calc"></div><p>IVA de compra y venta: <b>19% obligatorio</b>. El IVA y la utilidad se calculan automáticamente.</p><h2>Inventario</h2><div class="inline-fields">'+inp('count','Stock físico',p.stock,'number')+inp('minimum','Punto de reorden',p.minimum??2,'number')+inp('reason','Motivo (obligatorio si cambia stock)','')+'</div><h2>Fotografía</h2><p id="f66photoStatus">'+(p.has_photo?'Fotografía registrada':'Sin fotografía')+'</p><div id="f66photoSlot"></div><label><input type="checkbox" id="f66remove"> Eliminar fotografía existente</label><button type="button" id="f66save" class="print">Guardar todos los cambios</button><button type="button" id="f66cancel" class="row">Volver a búsqueda</button><div id="f66result" aria-live="polite"></div></section>';
+}
+function wireEdit066(p,s,commit,back,photoControl){
+ const el=k=>$('f66'+k),value=k=>el(k).value.trim(),num=k=>value(k)===''?NaN:Number(value(k));
+ let price=Number(p.price),photo='',busy=false,key=crypto.randomUUID(),valid=true;const created=new Date().toISOString();
+ const round=n=>Math.round((n+Number.EPSILON)*100)/100,cl=n=>Math.round(n+1e-8);
+ const calc=source=>{
+  const c=num('cost');let n=price/(p.tax_included?1.19:1);
+  if(source==='net')n=num('net');if(source==='gross')n=num('gross')/1.19;
+  if(source==='markup')n=c*(1+num('markup')/100);
+  if(source==='margin'){const m=num('margin');n=m<100?c/(1-m/100):NaN}
+  if(!Number.isFinite(n)||n<0||!Number.isFinite(c)||c<0){el('calc').textContent='Revise los importes y el margen.';valid=false;return}
+  valid=true;if(source!=='cost'&&source!=='init')price=round(n*(p.tax_included?1.19:1));
+  n=price/(p.tax_included?1.19:1);const net=cl(n),gross=cl(price*(p.tax_included?1:1.19)),profit=net-c;
+  el('net').value=net;el('gross').value=gross;el('markup').value=c?round(100*profit/c):0;el('margin').value=net?round(100*profit/net):0;
+  el('calc').innerHTML='<b>IVA venta: '+money(gross-net)+'</b> · IVA compra: '+money(cl(c*.19))+'<br>Utilidad bruta unitaria: '+money(profit)+' · Margen real: '+(net?round(100*profit/net):0)+' %';
+ };
+ for(const k of ['cost','net','gross','markup','margin']){el(k).onchange=()=>calc(k);if(k==='markup'||k==='margin')el(k).removeAttribute('min')}
+ calc('init');
+ photoControl(el('photoSlot'),raw=>{photo=raw;el('remove').checked=false;el('photoStatus').textContent='Nueva fotografía seleccionada'});
+ el('cancel').onclick=back;
+ el('save').onclick=async()=>{
+  if(busy)return;
+  const data={id:p.id,version:p.version,sku:value('sku'),bar:value('bar'),name:value('name'),description:value('description'),family:value('family'),brand:value('brand'),supplier_id:Number(value('supplier')),supplier:el('supplier').selectedOptions[0]?.textContent||'SIN PROVEEDOR',unit_id:Number(value('unit')),unit:el('unit').selectedOptions[0]?.textContent||'',location_note:value('location'),active:value('active')==='1',cost:num('cost'),price,tax_included:!!p.tax_included,count:num('count'),before:p.stock,minimum:num('minimum'),minimum_before:p.minimum??null,reason:value('reason'),photo,remove_photo:el('remove').checked};
+  if(!valid||!data.sku||!data.bar||!data.name||!data.family||!data.brand||!data.unit_id||![data.cost,price,data.count,data.minimum].every(n=>Number.isFinite(n)&&n>=0)||data.count!==data.before&&!data.reason){el('result').textContent='Complete los campos obligatorios y el motivo del ajuste.';return}
+  if(!await AurisUI.confirm('¿Guardar la ficha completa?'))return;busy=true;el('save').disabled=true;
+  try{await commit(data,key,created);back(data.sku,p.id)}catch(e){el('result').textContent=e.message}finally{busy=false;if(el('save'))el('save').disabled=false}
+ };
+}
+
+function backEdit066(sku,id){find('buscar');if(sku&&$('q')){$('q').value=sku;$('q').oninput();document.querySelector('[data-sku-id="'+id+'"]')?.click()}}
+edit060=async function(id){
+ if(!admin060())return;
+ try{const s=await api('mobile_snapshot'),p=s.products.find(x=>x.id===id);if(!p)throw Error('Producto no encontrado');
+ display('Editar producto · '+p.sku,editMarkup066(p,s));
+ wireEdit066(p,s,async(data,key,created)=>{const r=await api('mobile_apply',{uid,key,created,kind:'edit_product_full',data});if(!r?.number)throw Error(r?.error||'Sin confirmación');await sync();},backEdit066,(mount,done)=>{mount.innerHTML='<input type="file" accept="image/jpeg,image/png,image/webp">';mount.firstElementChild.onchange=()=>{const file=mount.firstElementChild.files[0];if(!file)return;if(file.size>650000)return AurisUI.notice('Máximo 650 KB');const reader=new FileReader();reader.onload=()=>done(reader.result.split(',')[1]);reader.readAsDataURL(file)}});
+ }catch(e){AurisUI.notice(e.message)}
+};
