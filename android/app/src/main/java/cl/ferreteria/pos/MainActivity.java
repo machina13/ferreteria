@@ -40,7 +40,6 @@ public class MainActivity extends Activity {
  public void onCreate(Bundle b){
   super.onCreate(b);
   if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)WebView.setWebContentsDebuggingEnabled(true);
-  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   root=new LinearLayout(this);root.setOrientation(1);root.setFitsSystemWindows(true);setContentView(root);
   startLocal();
  }
