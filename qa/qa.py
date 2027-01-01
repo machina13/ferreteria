@@ -25,7 +25,7 @@ d=dict(uid=U.env.uid,key=key(),created=stamp,paid=False,items=[dict(id=p['id'],s
 v=U.operate('mobile_sale',d);assert product(sku)['stock']==before
 assert U.operate('mobile_sale',d)['number']==v['number']
 method=next(m for m in s['methods'] if m['cash'])
-pay=event('pay',dict(ticket=d['key'],parts=[dict(method=method['id'],amount=p['gross'])]))
+pay=event('pay',dict(ticket=d['key'],parts=[dict(method=method['id'],amount=p['gross'])],verification=dict(confirmed=True,channel='cash')))
 rejected(lambda:apply(dict(pay,uid=U.env.uid,key=key()),U))
 a=apply(pay);assert product(sku)['stock']==before-1
 assert apply(pay)==a and product(sku)['stock']==before-1
@@ -50,7 +50,7 @@ review=event('review_sale',dict(sale=original,reason='QA autorización precio'))
 r=apply(review);assert apply(review)==r
 assert r['result']['data']['total']==testgross
 assert U.operate('mobile_sale',original)['status']=='Pendiente de pago'
-pay2=event('pay',dict(ticket=original['key'],parts=[dict(method=method['id'],amount=testgross)]))
+pay2=event('pay',dict(ticket=original['key'],parts=[dict(method=method['id'],amount=testgross)],verification=dict(confirmed=True,channel='cash')))
 apply(pay2);apply(pay2);assert product(sku)['stock']==before-2
 assert U.operate('mobile_sale',original)['status']=='Pagado'
 print('conciliación autorizada de precio y pago OK')

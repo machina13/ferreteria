@@ -8,7 +8,7 @@ sales:'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
 help:'M6 8a6 6 0 1 1 9 5q-3 1-3 4m0 4v.2',
 home:'M3 10l9-8 9 8v12H3z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',menu:'M2 5h20M2 12h20M2 19h20'}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(e.dataset.icon==='help'?3.6:1.9)+'"><path d="'+icons[e.dataset.icon]+'"/></svg>')
-const VERSION='0.6.6',MAX_DAYS=7
+const VERSION='0.6.7',MAX_DAYS=7
 const manualOffline=()=>Caja.mode()==='offline'
 const networkAvailable=()=>{try{return typeof Caja.hasNetwork!=='function'||Caja.hasNetwork()}catch{return true}}
 let db=JSON.parse(Caja.read()),busy=false,reader=null,cart={},msg='Conectando…',unlocked=false,rpcSeq=0,waiters=new Map(),page='',fileContext='',batchDraft=null,printer={}
@@ -51,13 +51,13 @@ function project(){
    }
   }
  }
- return [...map.values()]
+ return [...map.values()].map(p=>({...p,reorder_qty:p.minimum!=null&&p.stock<=p.minimum&&p.target!=null?Math.max(0,p.target-p.stock):0}))
 }
 const products=()=>project().filter(p=>p.active!==false)
 function ticketList(includeOps=true){
- let m=new Map((db.tickets||[]).map(t=>[t.key,{key:t.key,ref:t.number,date:t.original||t.date,by:t.by,status:t.status,items:t.data?.lines||[],total:t.data?.total||0,net:t.data?.net||0,method:t.data?.method,delivery:t.data?.delivery,deliveryLines:t.data?.delivery_lines||{},paymentDate:t.payment_date||t.data?.payment_original,remote:true,expiry:t.expiry}]))
- for(let r of db.rows){if(m.has(r.d.key)&&!live(r))continue;let items=r.d.items.map(i=>({...i,total:clp(i.gross*i.qty),net:clp((i.net??i.gross)*i.qty)}));m.set(r.d.key,{key:r.d.key,ref:r.ref,date:r.d.created,by:db.name,status:r.d.paid?'Pagado local':'Pendiente de pago',paymentDate:r.d.paid?r.d.created:null,items,total:r.sum,net:items.reduce((a,i)=>a+i.net,0),error:r.error,local:!r.ref,method:r.d.paid?'Efectivo':null})}
- if(includeOps)for(let r of db.ops.filter(live)){let t=m.get(r.d.data.ticket);if(t&&r.d.kind==='pay'){t.status='Pago por sincronizar';t.paymentDate=r.d.created;t.error=r.error;t.method=r.d.data.parts.map(p=>db.methods.find(m=>m.id===p.method)?.name||'Pago').join(' + ')}if(t&&r.d.kind==='deliver')t.delivery={by:db.name,date:r.d.created,local:true};if(t&&r.d.kind==='deliver_partial'){t.deliveryLines={...(t.deliveryLines||{})};for(let i of r.d.data.lines)t.deliveryLines[i.id]=(t.deliveryLines[i.id]||0)+i.qty;if(t.items.every(i=>(t.deliveryLines[i.id]||0)>=i.qty))t.delivery={by:db.name,date:r.d.created,local:true};if(r.error)t.error=r.error;}if(t&&r.d.kind==='cancel'){t.status='Anulación por sincronizar';t.error=r.error}}
+ let m=new Map((db.tickets||[]).map(t=>[t.key,{key:t.key,ref:t.number,date:t.original||t.date,by:t.by,status:t.status,items:t.data?.lines||[],total:t.data?.total||0,net:t.data?.net||0,method:t.data?.method,verification:t.data?.payment_verification,delivery:t.data?.delivery,deliveryLines:t.data?.delivery_lines||{},paymentDate:t.payment_date||t.data?.payment_original,remote:true,expiry:t.expiry}]))
+ for(let r of db.rows){if(m.has(r.d.key)&&!live(r))continue;let items=r.d.items.map(i=>({...i,total:i.line_total??clp(i.gross*i.qty),net:i.line_net??clp((i.net??i.gross)*i.qty)}));m.set(r.d.key,{key:r.d.key,ref:r.ref,date:r.d.created,by:db.name,status:r.d.paid?'Pagado local':'Pendiente de pago',paymentDate:r.d.paid?r.d.created:null,items,total:r.sum,net:items.reduce((a,i)=>a+i.net,0),error:r.error,local:!r.ref,method:r.d.paid?'Efectivo':null})}
+ if(includeOps)for(let r of db.ops.filter(live)){let t=m.get(r.d.data.ticket);if(t&&r.d.kind==='pay'){t.status='Pago por sincronizar';t.paymentDate=r.d.created;t.error=r.error;t.verification=r.d.data.verification;t.method=r.d.data.parts.map(p=>{let m=db.methods.find(m=>m.id===p.method);return m?.bank&&t.verification?.channel==='transfer'?'Transferencia bancaria':m?.name||'Pago'}).join(' + ')}if(t&&r.d.kind==='deliver')t.delivery={by:db.name,date:r.d.created,local:true};if(t&&r.d.kind==='deliver_partial'){t.deliveryLines={...(t.deliveryLines||{})};for(let i of r.d.data.lines)t.deliveryLines[i.id]=(t.deliveryLines[i.id]||0)+i.qty;if(t.items.every(i=>(t.deliveryLines[i.id]||0)>=i.qty))t.delivery={by:db.name,date:r.d.created,local:true};if(r.error)t.error=r.error;}if(t&&r.d.kind==='cancel'){t.status='Anulación por sincronizar';t.error=r.error}}
  return [...m.values()].sort((a,b)=>String(b.date).localeCompare(String(a.date)))
 }
 const ticketByKey=(key,ops=true)=>ticketList(ops).find(t=>t.key===key||t.ref===key)
@@ -71,7 +71,7 @@ function draw(){
  $('hello').textContent=db.name&&!db.loggedOut?'Hola, '+db.name:'Activa tu caja'
  $('who').textContent=db.uid&&!db.loggedOut?(db.admin?'Administrador':db.cash?'Caja':'Vendedor')+' · '+(unlocked?'Autorizado':'Bloqueado'):'Entra en Odoo'
  $('state').textContent=manual?'Offline manual':!networkAvailable()?'Offline · sin red':msg;$('when').textContent='Última sincronización · '+(db.last||'Sin descargar')
- $('count').textContent=ps.length;$('empty').textContent=pending().length;$('orders').textContent=ps.filter(p=>p.minimum!==null&&p.minimum!==undefined&&p.stock<p.minimum).length
+ $('count').textContent=ps.length;$('empty').textContent=pending().length;$('orders').textContent=ps.filter(p=>p.minimum!==null&&p.minimum!==undefined&&p.stock<=p.minimum).length
  let ts=(db.loggedOut||!unlocked?[]:ticketList()).filter(t=>['Pagado','Pagado local','Pago por sincronizar'].includes(t.status));$('total').textContent=money(ts.reduce((s,t)=>s+t.total,0))
  $('refresh').textContent=!networkAvailable()&&!manual?'Sin red · ventas locales':manual?'Sincronización pausada':busy?'Sincronizando…':'Sincronizar'
  $('refresh').disabled=busy||manual||!networkAvailable();$('logout').disabled=busy
@@ -138,7 +138,7 @@ function catalog(mode='buscar',all=false){
 }
 function detail(id){
  let p=project().find(x=>x.id===id);if(!p)return
- show('Ficha de producto','<h3>'+esc(p.name)+'</h3>'+[['SKU',p.sku],['Código de barras',p.bar],['Familia',p.family],['Marca',p.brand],['Proveedor',p.supplier],['Unidades físicas',p.stock],['Disponible estimado',p.available],['Mínimo',p.minimum??'Sin configurar'],['Costo neto',db.admin?money(p.cost):'Restringido'],['Neto',money(p.net)],['IVA',money(p.tax)],['Precio final',money(p.gross)],['Fecha registro',format(p.created)],['Estado',p.active?'Activo':'Inactivo'],['Último movimiento',p.last]].map(([k,v])=>'<p>'+esc(k)+' <b>'+esc(v)+'</b></p>').join('')+(db.admin?btn('Ajustar inventario','adjust('+id+')')+(id>0?btn('Editar ficha','productForm('+id+')'):''):'')+btn('Volver a productos','catalog()'))
+ show('Ficha de producto','<h3>'+esc(p.name)+'</h3>'+[['SKU',p.sku],['Código de barras',p.bar],['Familia',p.family],['Marca',p.brand],['Proveedor',p.supplier],['Unidades físicas',p.stock],['Disponible estimado',p.available],['Mínimo (20%)',p.minimum??'Sin configurar'],['Objetivo (100%)',p.target??'Sin configurar'],['Cantidad por reponer',p.reorder_qty??0],['Costo neto',db.admin?money(p.cost):'Restringido'],['Neto',money(p.net)],['IVA',money(p.tax)],['Precio final',money(p.gross)],['Fecha registro',format(p.created)],['Estado',p.active?'Activo':'Inactivo'],['Último movimiento',p.last]].map(([k,v])=>'<p>'+esc(k)+' <b>'+esc(v)+'</b></p>').join('')+(db.admin?btn('Ajustar inventario','adjust('+id+')')+(id>0?btn('Editar ficha','productForm('+id+')'):''):'')+btn('Volver a productos','catalog()'))
 }
 function shop(){
  if(!access('user',shop))return
@@ -175,7 +175,7 @@ async function issue(){
 function receipt(key){
  if(!access())return
  let t=ticketByKey(key);if(!t)return AurisUI.notice('Voucher no encontrado')
- show('Comprobante','<div id="slip"><h3>AURIS SPA · Ferretería Buin</h3><h4>'+esc(t.status.toUpperCase())+'</h4><p>'+esc(t.ref||'VOUCHER LOCAL')+'</p><small>'+esc(t.key)+'</small><p>'+esc(format(t.date))+' · '+esc(t.by)+'</p>'+t.items.map(i=>'<p>'+esc(i.sku)+' · '+esc(i.name)+'<br>'+i.qty+' × '+money(i.gross??(i.total/i.qty))+' = '+money(i.total??i.line_total??i.gross*i.qty)+'</p>').join('')+'<p>Neto '+money(t.net)+' · IVA '+money(t.total-t.net)+'</p><h2>'+money(t.total)+'</h2><p>'+esc(t.method||'')+'</p><p>'+esc(t.delivery?'Entrega '+(t.delivery.local?'por sincronizar':'confirmada')+' · '+t.delivery.by:'Entrega pendiente')+'</p><div id="qr"></div><p>Documento interno, sin validez tributaria.</p></div>'+
+ show('Comprobante','<div id="slip"><h3>AURIS SPA · Ferretería Buin</h3><h4>'+esc(t.status.toUpperCase())+'</h4><p>'+esc(t.ref||'VOUCHER LOCAL')+'</p><small>'+esc(t.key)+'</small><p>'+esc(format(t.date))+' · '+esc(t.by)+'</p>'+t.items.map(i=>'<p>'+esc(i.sku)+' · '+esc(i.name)+'<br>'+i.qty+' × '+money(i.gross??(i.total/i.qty))+' = '+money(i.total??i.line_total??i.gross*i.qty)+'</p>').join('')+'<p>Neto '+money(t.net)+' · IVA '+money(t.total-t.net)+'</p><h2>'+money(t.total)+'</h2><p>'+esc(t.method||'')+'</p>'+(t.verification?.reference?'<p>Referencia bancaria: '+esc(t.verification.reference)+'</p>':'')+'<p>'+esc(t.delivery?'Entrega '+(t.delivery.local?'por sincronizar':'confirmada')+' · '+t.delivery.by:'Entrega pendiente')+'</p><div id="qr"></div><p>Documento interno, sin validez tributaria.</p></div>'+
  btn('Imprimir / PDF','Caja.print()', 'print')+btn('Compartir','shareReceipt()','print')+btn('Impresora térmica','thermalReceipt()','print')+(db.cash&&t.status==='Pendiente de pago'?btn('Confirmar pago','payForm()', 'orange')+btn('Anular voucher','cancelTicket()'):'')+(db.cash&&['Pagado','Pagado local','Pago por sincronizar'].includes(t.status)&&!t.delivery?btn('Confirmar entrega','confirmDelivery()'):'')+btn('Configuración impresoras','printerForm()'),'receipt')
  window.currentTicket=t.key
  try{let w=new ZXing.BrowserQRCodeSvgWriter();$('qr').appendChild(w.write(t.key,145,145))}catch(e){}
@@ -184,16 +184,22 @@ function receiptText(t){return 'AURIS SPA - Ferreteria Buin\n'+t.status+'\n'+(t.
 function shareReceipt(){let t=ticketByKey(window.currentTicket);if(t)Caja.share(receiptText(t))}
 function payForm(){
  if(!access('cash'))return
- let t=ticketByKey(window.currentTicket)||window.externalTicket;if(!t)return
+ let t=ticketByKey(window.currentTicket)||window.externalTicket;if(!t||t.status!=='Pendiente de pago')return
  let methods=db.methods;if(!methods.length)return AurisUI.notice('No hay medios de pago sincronizados')
- show('Confirmar pago','<h3>'+money(t.total)+'</h3><p>Registra únicamente cobros recibidos. La APK no autoriza pagos bancarios sin conexión.</p>'+methods.map(m=>field('m'+m.id,esc(m.name),0,'number','min="0" step="1"')).join('')+btn('Confirmar pago recibido','payCommit()', 'orange'),'pay')
+ show('Confirmar pago y cerrar venta','<h3>'+money(t.total)+'</h3><p>El stock físico no cambia hasta confirmar que recibiste el pago. Verifica el abono en tu banco; AURIS no consulta la cuenta bancaria.</p>'+methods.map(m=>field('m'+m.id,esc(m.bank?m.name+' / transferencia bancaria':m.name),0,'number','min="0" step="1"')).join('')+(methods.some(m=>m.bank)?sel('payChannel067','Tipo de pago bancario',[{id:'',name:'Seleccionar si usa Banco'},{id:'card',name:'Tarjeta'},{id:'transfer',name:'Transferencia bancaria'}],'')+field('payRef067','Referencia de transferencia (obligatoria)'):'')+btn('Confirmar pago recibido y cerrar venta','payCommit()', 'orange'),'pay')
  let cash=methods.find(m=>m.cash);if(cash)$('m'+cash.id).value=t.total
 }
+let paying067=false
 async function payCommit(){
+ if(paying067||!access('cash'))return
  let t=ticketByKey(window.currentTicket)||window.externalTicket,parts=db.methods.map(m=>({method:m.id,amount:num('m'+m.id)})).filter(p=>p.amount>0)
- if(!t||parts.some(p=>!Number.isInteger(p.amount))||parts.reduce((s,p)=>s+p.amount,0)!==t.total)return AurisUI.notice('El pago debe cuadrar con el total')
- if(!await AurisUI.confirm('¿Confirmar que se recibió '+money(t.total)+'?'))return
- if(queue('pay',{ticket:t.key,parts})){window.externalTicket=null;if(ticketByKey(t.key))receipt(t.key);else pendingList()}
+ if(!t||t.status!=='Pendiente de pago'||parts.some(p=>!Number.isInteger(p.amount))||parts.reduce((s,p)=>s+p.amount,0)!==t.total)return AurisUI.notice('El pago debe cuadrar con el total y estar pendiente')
+ let bank=parts.some(p=>db.methods.find(m=>m.id===p.method)?.bank),channel=bank?val('payChannel067'):'cash',reference=bank&&channel==='transfer'?val('payRef067').trim().toUpperCase():''
+ if(bank&&!['card','transfer'].includes(channel)||channel==='transfer'&&(reference.length<3||reference.length>120))return AurisUI.notice('Selecciona el tipo de pago y registra la referencia de transferencia.')
+ paying067=true
+ try{if(!await AurisUI.confirm('¿Verificaste que recibiste '+money(t.total)+'? Al confirmar se cierra la venta y se descuenta el stock.'))return
+ if(queue('pay',{ticket:t.key,parts,verification:{confirmed:true,channel,reference}})){window.externalTicket=null;if(ticketByKey(t.key))receipt(t.key);else pendingList()}}
+ finally{paying067=false}
 }
 async function confirmDelivery(){let t=ticketByKey(window.currentTicket);if(t&&await AurisUI.confirm('¿Confirmar entrega física de mercadería?')&&queue('deliver',{ticket:t.key}))receipt(t.key)}
 async function cancelTicket(){let t=ticketByKey(window.currentTicket);if(t&&await AurisUI.confirm('¿Anular el voucher pendiente?')&&queue('cancel',{ticket:t.key}))receipt(t.key)}
@@ -213,7 +219,7 @@ const b64=s=>{let bytes=new TextEncoder().encode(s),bin='';for(let i=0;i<bytes.l
 function exportPending(){Caja.export('Auris-pendientes.json','application/json',b64(JSON.stringify(pending(),null,2)))}
 function inventory(filter='all'){
  if(!access())return
- let ps=project(),low=ps.filter(p=>p.minimum!=null&&p.stock<p.minimum),neg=ps.filter(p=>p.stock<0),active=ps.filter(p=>p.active)
+ let ps=project(),low=ps.filter(p=>p.minimum!=null&&p.stock<=p.minimum),neg=ps.filter(p=>p.stock<0),active=ps.filter(p=>p.active)
  let group={}
  for(let p of ps){let k=(p.supplier||'SIN PROVEEDOR')+' / '+(p.brand||'SIN MARCA');(group[k]??=[]).push(p)}
  let shown=filter==='low'?low:filter==='negative'?neg:filter==='active'?active:ps
@@ -321,7 +327,7 @@ function batchPreview(mode,rows){
    if(t!==19||st!==19)issues.push('IVA de compra y venta del 19% obligatorio');if(!r[9]||!Number.isFinite(m)||m<0||m>10000||!r[10]||!taxOptions('sale').includes(String(st)))issues.push('Margen o IVA venta inválido')
    let price=c*(1+m/100),fg=clp(price*(1+st/100))
    expected=[gross,price,price*(1+st/100)]
-   preview.push({id:-(Date.now()*1000+i),sku,bar,name,stock:q,available:q,price,gross:fg,net:clp(price),tax:fg-clp(price),cost:c,family:r[7],brand:r[8],supplier:sup,tax_included:false,sale_tax_configured:true,sale_tax_labels:[st+' %'],purchase_tax_configured:true,purchase_tax_labels:[t+' %'],purchase_tax:clp(c*t/100),purchase_gross:clp(gross),minimum:2,active:true,created:stamp(),last:'Alta por sincronizar'})
+   preview.push({id:-(Date.now()*1000+i),sku,bar,name,stock:q,available:q,price,gross:fg,net:clp(price),tax:fg-clp(price),cost:c,family:r[7],brand:r[8],supplier:sup,tax_included:false,sale_tax_configured:true,sale_tax_labels:[st+' %'],purchase_tax_configured:true,purchase_tax_labels:[t+' %'],purchase_tax:clp(c*t/100),purchase_gross:clp(gross),minimum:Math.min(q,Math.ceil(q*.2)),target:q,reorder_qty:0,active:true,created:stamp(),last:'Alta por sincronizar'})
   }
   expected.forEach((v,j)=>{let idx=r.length-expected.length+j;if(r[idx]&&(!Number.isFinite(nval(r[idx]))||Math.abs(nval(r[idx])-v)>.5))issues.push('Importe '+hdr[idx]+' no coincide')})
   units+=q||0;sum+=(q||0)*(gross||0);if(issues.length)errors.push({row:i+2,sku,issues})
@@ -363,7 +369,7 @@ function reports(){
 }
 function reportRows(){
  let k=val('rk'),rows
- if(k==='inventario'||k==='stock bajo'||k==='stock negativo')rows=project().filter(p=>k==='inventario'||k==='stock bajo'&&p.minimum!=null&&p.stock<p.minimum||k==='stock negativo'&&p.stock<0).map(p=>({sku:p.sku,producto:p.name,proveedor:p.supplier,marca:p.brand,familia:p.family,cantidad:p.stock,minimo:p.minimum,fecha:p.created}))
+ if(k==='inventario'||k==='stock bajo'||k==='stock negativo')rows=project().filter(p=>k==='inventario'||k==='stock bajo'&&p.minimum!=null&&p.stock<=p.minimum||k==='stock negativo'&&p.stock<0).map(p=>({sku:p.sku,producto:p.name,proveedor:p.supplier,marca:p.brand,familia:p.family,cantidad:p.stock,minimo:p.minimum,fecha:p.created}))
  else if(k==='pendientes')rows=pending().map(r=>({fecha:r.d.created,referencia:r.d.key,tipo:r.d.kind||'venta',estado:r.error||'Pendiente'}))
  else{
   rows=[...(db.reports?.[k==='rentabilidad'?'ventas':k]||[])]

@@ -3,6 +3,7 @@ from odoo.exceptions import UserError
 import math, re,uuid
 from .delivery import delivery_update
 from .fiscal066 import vat19
+from .replenish067 import configure
 def check(v,msg):
     if not v: raise UserError(msg)
 class Product(models.Model):
@@ -143,7 +144,7 @@ class Ticket(models.Model):
             domain=[('kind','=','venta')]
             if not cash:domain.append(('seller','=',u.id))
             tickets=[dict(info(t),key=t.key,original=t.payload.get('mobile',{}).get('created')) for t in T.search(domain,order='id desc',limit=1000)]
-            methods=[dict(id=m.id,name=m.name,cash=bool(m.is_cash_count)) for m in cfg.payment_method_ids if m.journal_id]
+            methods=[dict(id=m.id,name=m.name,cash=bool(m.is_cash_count),bank=m.journal_id.type=='bank') for m in cfg.payment_method_ids if m.journal_id]
             out=dict(uid=u.id,name=u.name,admin=admin,cash=cash,products=products,tickets=tickets,methods=methods,server_time=str(now),session=cfg.current_session_id.state)
             if admin:
                 out.update(units=[dict(id=x.id,name=x.name) for x in e['uom.uom'].search([])],suppliers=[dict(id=x.id,name=x.name,vat=x.vat or '',version=str(x.write_date)) for x in e['res.partner'].search([('supplier_rank','>',0)])],
@@ -190,13 +191,7 @@ class Ticket(models.Model):
                         check(e.company.currency_id.round(float(i['gross'])*x['qty'])==calc['total_included'],'IVA cambió; requiere revisión contable')
                         lines.append(dict(x,price=price,net=calc['total_excluded'],total=calc['total_included']))
                     t.payload=dict(lines=lines,total=sum(x['total'] for x in lines),net=sum(x['net'] for x in lines),mobile=original,approved_price=dict(by=u.name,reason=a['reason'],date=str(now)))
-                    if original.get('paid'):
-                        method=cfg.payment_method_ids.filtered(lambda m:m.is_cash_count and m.journal_id)[:1]
-                        check(method,'Configure caja efectivo')
-                        self.operate('pay',dict(id=t.id,parts=original.get('parts') or [dict(method=method.id,amount=t.payload['total'])]))
-                        stamp=datetime.fromisoformat(original['created'].replace('Z','+00:00')).astimezone(timezone.utc).replace(tzinfo=None)
-                        check(stamp<=now+timedelta(minutes=10),'Reloj del teléfono incorrecto')
-                        t.order.write(dict(date_order=stamp));t.order.payment_ids.write(dict(payment_date=stamp))
+                    check(not original.get('paid'),'Registre primero el voucher pendiente y confirme el pago por separado')
                     result=info(t)
                 elif kind in ('pay','cancel','deliver','deliver_partial'):
                     check(cash,'Requiere caja autorizada')
@@ -226,13 +221,14 @@ class Ticket(models.Model):
                         params=dict(id=target.id)
                         if kind=='pay':
                             params['parts']=a['parts']
+                            params['verification']=a.get('verification')
                             check(all(cfg.payment_method_ids.filtered(lambda m:m.id==int(part['method']) and m.journal_id) for part in params['parts']),'Medio de pago no configurado')
                         result=self.operate(kind,params)
                         if kind=='pay':
                             check(target.order,'Orden no creada')
                             target.order.write(dict(date_order=event_time))
                             target.order.payment_ids.write(dict(payment_date=event_time))
-                            target.payload=dict(target.payload,payment_original=d['created'])
+                            target.payload=dict(target.payload,payment_original=d['created'],payment_verification=dict(target.payload['payment_verification'],device_confirmation_time=d['created']))
                             result=info(target)
                 else:
                     check(admin,'Requiere administrador')
@@ -384,23 +380,11 @@ class Ticket(models.Model):
                 v=self.operate('venta',dict(d,items=items))
                 t=T.browse(v['id'])
                 check(all(any(i['id']==x['id'] and e.company.currency_id.round(i.get('line_total',i['gross']*x['qty']))==x['total'] and i['price']==x['price'] for i in items) for x in t.payload['lines']),'Precio o IVA cambió. Revisar en caja')
-                if d['paid']:
-                    method=cfg.payment_method_ids.filtered(lambda m:m.is_cash_count and m.journal_id)[:1]
-                    check(cash and method,'Requiere caja autorizada y método efectivo')
-                    parts=d.get('parts') or [dict(method=method.id,amount=t.payload['total'])]
-                    check(all(cfg.payment_method_ids.filtered(lambda m:m.id==int(part['method']) and m.journal_id) for part in parts),'Medio no configurado')
-                    self.operate('pay',dict(id=t.id,parts=parts))
-                    from datetime import datetime,timezone
-                    try:
-                        stamp=datetime.fromisoformat(d['created'].replace('Z','+00:00')).astimezone(timezone.utc).replace(tzinfo=None)
-                        check(stamp<=now+timedelta(minutes=10),'Reloj del teléfono incorrecto')
-                        t.order.write(dict(date_order=stamp))
-                        t.order.payment_ids.write(dict(payment_date=stamp))
-                    except (ValueError,TypeError):raise UserError('Fecha móvil inválida')
+                check(not d.get('paid'),'Confirme el pago mediante una operación de caja separada')
                 t.payload=dict(t.payload,mobile=d)
                 return info(t)
         if op=='tickets':
-            return dict(admin=admin,cash=cash,methods=[dict(id=m.id,name=m.name) for m in cfg.payment_method_ids if m.journal_id],rows=[info(t) for t in T.search([] if admin else [('kind','=','venta')],order='id desc')])
+            return dict(admin=admin,cash=cash,methods=[dict(id=m.id,name=m.name,cash=bool(m.is_cash_count),bank=m.journal_id.type=='bank') for m in cfg.payment_method_ids if m.journal_id],rows=[info(t) for t in T.search([] if admin else [('kind','=','venta')],order='id desc')])
         if op=='catalog':
             out=[];reserved=held()
             for p in P.with_context(active_test=not admin).search([('available_in_pos','=',True),('sale_ok','=',True)],order='default_code'):
@@ -421,7 +405,7 @@ class Ticket(models.Model):
                     if not taxes and default and default.amount_type=='percent' and not default.price_include:
                         simulated=default.compute_all(p.lst_price,e.company.currency_id,1,product=p)
                         fiscal.update(simulated_sale_tax=simulated['total_included']-simulated['total_excluded'],simulated_sale_gross=simulated['total_included'],simulated_sale_rate=default.amount)
-                out.append(dict(**fiscal,reserved=reserved.get(p.id,0),available=p.with_context(location=loc.id).free_qty-reserved.get(p.id,0),id=p.id,name=p.name,sku=p.default_code or '',bar=p.barcode or '',brand=p.auris_brand or 'SIN MARCA',supplier=sup.partner_id.name or 'SIN PROVEEDOR',family=', '.join(p.pos_categ_ids.mapped('name')) or p.categ_id.name,stock=p.with_context(location=loc.id).qty_available,minimum=m.product_min_qty if m else None,price=p.lst_price,cost=p.standard_price if admin else None,created=str(p.create_date),active=p.active,unit=p.uom_id.with_context(lang='es_CL').name,last=(move.reference or '')+' '+str(move.date) if move else '—'))
+                out.append(dict(**fiscal,reserved=reserved.get(p.id,0),available=p.with_context(location=loc.id).free_qty-reserved.get(p.id,0),id=p.id,name=p.name,sku=p.default_code or '',bar=p.barcode or '',brand=p.auris_brand or 'SIN MARCA',supplier=sup.partner_id.name or 'SIN PROVEEDOR',family=', '.join(p.pos_categ_ids.mapped('name')) or p.categ_id.name,stock=p.with_context(location=loc.id).qty_available,minimum=m.product_min_qty if m else None,target=m.product_max_qty if m else None,reorder_qty=max(0,m.product_max_qty-p.with_context(location=loc.id).qty_available) if m and p.with_context(location=loc.id).qty_available<=m.product_min_qty else 0,price=p.lst_price,cost=p.standard_price if admin else None,created=str(p.create_date),active=p.active,unit=p.uom_id.with_context(lang='es_CL').name,last=(move.reference or '')+' '+str(move.date) if move else '—'))
             return out
         if op in ('pay','cancel'):
             check(cash,'Requiere responsable de caja')
@@ -458,6 +442,8 @@ class Ticket(models.Model):
                 return info(T.create(dict(key=k,kind=op,payload=data,seller=u.id)))
             check(lines==items,'Precios o impuestos cambiaron. Anule y vuelva a emitir.')
             parts=d.get('parts') or [dict(method=d['method'],amount=data['total'])]
+            verification=d.get('verification') or {}
+            check(isinstance(verification,dict) and verification.get('confirmed') is True,'Confirme manualmente que recibió el pago')
             payments=[]
             for part in parts:
                 method=cfg.payment_method_ids.filtered(lambda m:m.id==int(part['method']) and m.journal_id)
@@ -465,6 +451,18 @@ class Ticket(models.Model):
                 check(method and math.isfinite(amount) and amount>0 and amount==round(amount),'Importe CLP inválido')
                 payments.append((method,amount))
             check(payments and sum(a for m,a in payments)==data['total'],'El pago no cuadra con el total')
+            bank=any(m.journal_id.type=='bank' for m,a in payments)
+            channel=verification.get('channel','')
+            reference=str(verification.get('reference') or '').strip().upper()
+            check(not bank or channel in ('card','transfer'),'Indique tarjeta o transferencia bancaria')
+            check(not bank or channel!='transfer' or 3<=len(reference)<=120,'Referencia bancaria obligatoria (3 a 120 caracteres)')
+            check(bank or channel in ('','cash'),'Medio de verificación inconsistente')
+            if bank and channel=='transfer':
+                e.cr.execute("SELECT pg_advisory_xact_lock(7720313)")
+                e.cr.execute("SELECT id FROM auris_ticket WHERE kind='venta' AND status='Pagado' AND payload->'payment_verification'->>'channel'='transfer' AND payload->'payment_verification'->>'reference'=%s LIMIT 1",[reference])
+                check(not e.cr.fetchone(),'Referencia bancaria ya registrada')
+            else:reference=''
+            proof=dict(confirmed=True,channel=channel if bank else 'cash',reference=reference,by=u.name,uid=u.id,date=str(fields.Datetime.now()),parts=[dict(method=m.id,amount=a) for m,a in payments])
             session=cfg.current_session_id
             check(method and session.state=='opened','Verifique caja abierta y medio de pago')
             ref,num=cfg._get_next_order_refs()
@@ -472,7 +470,7 @@ class Ticket(models.Model):
             for method,amount in payments: order.add_payment(dict(pos_order_id=order.id,payment_method_id=method.id,amount=amount,payment_date=fields.Datetime.now()))
             order._process_saved_order(False)
             check(order.state=='paid' and all(m.state=='done' for m in order.picking_ids) and order.picking_ids,'No se completó el movimiento')
-            t.write(dict(status='Pagado',order=order.id,cashier=u.id,payload=dict(data,**{k:t.payload[k] for k in ('mobile','approved_price','fiscal_migration') if k in t.payload},method=' + '.join('%s $%d'%(m.name,a) for m,a in payments))))
+            t.write(dict(status='Pagado',order=order.id,cashier=u.id,payload=dict(data,**{k:t.payload[k] for k in ('mobile','approved_price','fiscal_migration') if k in t.payload},payment_verification=proof,method=' + '.join('%s $%d'%('Transferencia bancaria' if m.journal_id.type=='bank' and channel=='transfer' else m.name,a) for m,a in payments))))
             return info(t)
         check(admin,'Solo administrador')
         if op=='adjust':
@@ -610,7 +608,7 @@ class Ticket(models.Model):
             for vals,sid,n in valid:
                 p=P.create(vals)
                 loc=e['pos.config'].browse(1).picking_type_id.default_location_src_id
-                e['stock.warehouse.orderpoint'].create(dict(product_id=p.id,location_id=loc.id,trigger='manual',product_min_qty=2,product_max_qty=2))
+                configure(e,p,loc,n)
                 e['product.supplierinfo'].create(dict(partner_id=sid,product_tmpl_id=p.product_tmpl_id.id,price=p.standard_price))
                 if n:
                     q=e['stock.quant'].with_context(inventory_mode=True).create(dict(product_id=p.id,location_id=e['pos.config'].browse(1).picking_type_id.default_location_src_id.id,inventory_quantity=n))

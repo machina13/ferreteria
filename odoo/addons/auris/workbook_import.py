@@ -5,6 +5,7 @@ from collections import Counter
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 from odoo import Command
+from .replenish067 import configure,levels
 from odoo.exceptions import UserError
 
 HEADERS={
@@ -49,7 +50,7 @@ def template():
   p=w['Productos']
   # INDEX/MATCH with COUNT guards avoids treating blank percentage cells as zero.
   p.cell(i,11,f'=IF(A{i}="","",IF(ISNUMBER(J{i}),J{i},IF(COUNTIFS(Config_Margenes!$A$9:$A$508,D{i},Config_Margenes!$B$9:$B$508,"<>")>0,SUMIF(Config_Margenes!$A$9:$A$508,D{i},Config_Margenes!$B$9:$B$508),IF(COUNTIFS(Proveedores!$A$2:$A$501,H{i},Proveedores!$F$2:$F$501,"<>")>0,SUMIF(Proveedores!$A$2:$A$501,H{i},Proveedores!$F$2:$F$501),Config_Margenes!$B$5))))')
-  for col,f in [(12,f'=IF(A{i}="","",ROUND(I{i}*(1+K{i}),0))'),(13,f'=IF(A{i}="","",ROUND(L{i}*(1+Config_Margenes!$B$4),0))'),(16,f'=IF(A{i}="","",N{i}+SUMIF(Entradas!$F$2:$F$501,A{i},Entradas!$H$2:$H$501)-SUMIF(Salidas!$E$2:$E$501,A{i},Salidas!$F$2:$F$501))'),(17,f'=IF(A{i}="","",IF(P{i}<IF(O{i}="",2,O{i}),"REPONER","OK"))')]:p.cell(i,col,f)
+  for col,f in [(15,f'=IF(A{i}="","",MIN(N{i},IF(OR(F{i}="Kilo",F{i}="Litro",F{i}="Metro",F{i}="kg",F{i}="L",F{i}="m"),ROUNDUP(N{i}*0.2,2),ROUNDUP(N{i}*0.2,0))))'),(12,f'=IF(A{i}="","",ROUND(I{i}*(1+K{i}),0))'),(13,f'=IF(A{i}="","",ROUND(L{i}*(1+Config_Margenes!$B$4),0))'),(16,f'=IF(A{i}="","",N{i}+SUMIF(Entradas!$F$2:$F$501,A{i},Entradas!$H$2:$H$501)-SUMIF(Salidas!$E$2:$E$501,A{i},Salidas!$F$2:$F$501))'),(17,f'=IF(A{i}="","",IF(P{i}<=IF(O{i}="",2,O{i}),"REPONER","OK"))')]:p.cell(i,col,f)
   for c in [10,11]:p.cell(i,c).number_format='0.00%'
   for c in [1,2,8]:p.cell(i,c).number_format='@'
   w['Proveedores'].cell(i,1).number_format='@';w['Proveedores'].cell(i,6).number_format='0.00%'
@@ -113,15 +114,15 @@ def import_book(env,raw,commit=False,key='',expected=''):
    elif ps:v['id']=ps[0].id
   seen=set();bars=set();plans=[]
   for i,r in enumerate(table('Productos'),2):
-   if not any(r[j] not in (None,'') for j in [0,1,2,3,4,5,6,7,8,9,13,14]):continue
+   if not any(r[j] not in (None,'') for j in [0,1,2,3,4,5,6,7,8,9,13]):continue
    sku,bar,name,cat,brand,unit,shelf=map(text,r[:7]);k=rut(r[7])
    try:
-    need(not any(isinstance(r[j],str) and r[j].startswith('=') for j in [0,1,2,3,4,5,6,7,8,9,13,14]),'No use fórmulas en campos de entrada')
+    need(not any(isinstance(r[j],str) and r[j].startswith('=') for j in [0,1,2,3,4,5,6,7,8,9,13]),'No use fórmulas en campos de entrada')
     need(all([sku,bar,name,cat,brand,unit,k]),'Faltan campos obligatorios');need(sku.upper() not in seen and bar not in bars,'SKU o código duplicado en archivo')
     seen.add(sku.upper());bars.add(bar)
     need(not P.search(['|',('default_code','=ilike',sku),('barcode','=',bar)],limit=1),'SKU o código existente; no se sobrescribe')
     need(k in suppliers or len(existing.get(k,[]))==1 and existing[k][0].active and existing[k][0].supplier_rank>0,'Proveedor no válido o no definido')
-    cost=number(r[8],'Costo neto',0.000001);stock=number(r[13],'Stock inicial');minimum=number(r[14],'Stock mínimo') if r[14] not in (None,'') else 2
+    cost=number(r[8],'Costo neto',0.000001);stock=number(r[13],'Stock inicial')
     supmargin=suppliers.get(k,{}).get('margin')
     margin,source=(pct(r[9],'Margen SKU'),'SKU') if r[9] not in (None,'') else (category[cat],'Categoría') if cat in category else (supmargin,'Proveedor') if supmargin is not None else (general,'General')
     net=rounded(cost*(1+margin));gross=tax['sale'].compute_all(net,company.currency_id,1)['total_included']
@@ -131,6 +132,8 @@ def import_book(env,raw,commit=False,key='',expected=''):
     if us:need(us.compare(stock,us.round(stock))==0,'Stock incompatible con unidad de medida')
     else:need(stock==int(stock),'Stock fraccionario no permitido para empaque nuevo')
     cs=cats.search([('name','=',cat)],limit=2);need(len(cs)<=1,'Categoría ambigua')
+    step=(us.rounding if us else .01) if unit_alias.lower() in ('kg','g','m','mm','m²','l','ml','tonelada') else 1
+    minimum=min(stock, math.ceil(stock*.2/step-1e-9)*step)
     plan=dict(row=i,sku=sku,bar=bar,name=name,cat=cat,brand=brand,unit=unit_alias,shelf=shelf,supplier=k,cost=cost,stock=stock,minimum=minimum,margin=margin,source=source,net=net,gross=gross,unit_id=us.id,category_id=cs.id)
     plans.append(plan);report.append(dict(row=i,sku=sku,name=name,source=source,margin=margin*100,net=net,iva=gross-net,total=gross,n=stock,minimum=minimum,errors=[]))
    except UserError as ex:errors.append(dict(sheet='Productos',row=i,sku=sku,error=str(ex)))
@@ -155,7 +158,7 @@ def import_book(env,raw,commit=False,key='',expected=''):
    if un not in unit_ids:unit_ids[un]=x['unit_id'] or U.create({'name':un,'relative_uom_id':env.ref('uom.product_uom_unit').id,'relative_factor':1}).id
    p=P.create(dict(name=x['name'],default_code=x['sku'],barcode=x['bar'],is_storable=True,available_in_pos=True,auris_brand=x['brand'],pos_categ_ids=[Command.set([category_ids[cat]])],uom_id=unit_ids[un],standard_price=x['cost'],list_price=x['net'],taxes_id=[Command.set(tax['sale'].ids)],supplier_taxes_id=[Command.set(tax['purchase'].ids)],description_picking='Ubicación informada: '+x['shelf'] if x['shelf'] else False))
    env['product.supplierinfo'].create(dict(partner_id=supplier_ids[k],product_tmpl_id=p.product_tmpl_id.id,price=x['cost']))
-   env['stock.warehouse.orderpoint'].create(dict(product_id=p.id,location_id=loc.id,trigger='manual',product_min_qty=x['minimum'],product_max_qty=x['minimum']))
+   configure(env,p,loc,x['stock'])
    if x['stock']:
     q=env['stock.quant'].with_context(inventory_mode=True).create(dict(product_id=p.id,location_id=loc.id,inventory_quantity=x['stock']));q.action_apply_inventory();need(q.quantity==x['stock'],'Stock inicial no confirmado')
   # Merge only rules explicitly supplied, leaving unrelated existing rules intact.
