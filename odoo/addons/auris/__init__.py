@@ -531,6 +531,8 @@ class Ticket(models.Model):
             check(not any(x['errors'] for x in report),'Corrija el archivo y valide de nuevo')
             for vals,sid,n in valid:
                 p=P.create(vals)
+                loc=e['pos.config'].browse(1).picking_type_id.default_location_src_id
+                e['stock.warehouse.orderpoint'].create(dict(product_id=p.id,location_id=loc.id,trigger='manual',product_min_qty=2,product_max_qty=2))
                 e['product.supplierinfo'].create(dict(partner_id=sid,product_tmpl_id=p.product_tmpl_id.id,price=p.standard_price))
                 if n:
                     q=e['stock.quant'].with_context(inventory_mode=True).create(dict(product_id=p.id,location_id=e['pos.config'].browse(1).picking_type_id.default_location_src_id.id,inventory_quantity=n))

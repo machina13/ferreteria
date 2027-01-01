@@ -8,8 +8,10 @@ sales:'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
 help:'M6 8a6 6 0 1 1 9 5q-3 1-3 4m0 4v.2',
 home:'M3 10l9-8 9 8v12H3z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',menu:'M2 5h20M2 12h20M2 19h20'}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(e.dataset.icon==='help'?3.6:1.9)+'"><path d="'+icons[e.dataset.icon]+'"/></svg>')
-const VERSION='0.6.1',MAX_DAYS=7
+const VERSION='0.6.2',MAX_DAYS=7
 const manualOffline=()=>Caja.mode()==='offline'
+const networkAvailable=()=>{try{return typeof Caja.hasNetwork!=='function'||Caja.hasNetwork()}catch{return true}}
+let unlockPending=null;const unlockLocal=()=>unlockPending||(unlockPending=pin(false).finally(()=>{unlockPending=null;draw()}))
 let db=JSON.parse(Caja.read()),busy=false,reader=null,cart={},msg='Conectando…',unlocked=false,rpcSeq=0,waiters=new Map(),page='',fileContext='',batchDraft=null,printer={}
 db.rows??=[];db.ops??=[];db.products??=[];db.tickets??=[];db.methods??=[];db.archives??={}
 try{printer=JSON.parse(localStorage.getItem('printer')||'{}')}catch(e){}
@@ -35,10 +37,10 @@ async function pin(create=false){
  if(!p||!Caja.pin(db.uid,p,false)){AurisUI.notice('PIN incorrecto o temporalmente bloqueado');return false}
  return unlocked=true
 }
-function access(role='user'){
- if(!db.uid||db.loggedOut){Caja.online();return false}
- if(!unlocked){pin(false).then(ok=>{draw();if(ok)AurisUI.notice('Caja desbloqueada. Vuelve a seleccionar la operación.')});return false}
- if(!db.lastEpoch||Date.now()-db.lastEpoch>MAX_DAYS*86400000){AurisUI.notice('Actualiza la autorización desde Odoo antes de continuar.');Caja.online();return false}
+function access(role='user',resume=null){
+ if(!db.uid||db.loggedOut){if(networkAvailable()&&!manualOffline())Caja.online();else AurisUI.notice('Primera activación: conecta la caja a Odoo y sincroniza el catálogo una vez.');return false}
+ if(!unlocked){unlockLocal().then(ok=>{if(ok&&resume)resume();else if(ok)AurisUI.notice('Caja desbloqueada. Vuelve a seleccionar la operación.')});return false}
+ if(!db.lastEpoch||Date.now()-db.lastEpoch>MAX_DAYS*86400000){AurisUI.notice('La autorización local de 7 días venció. Conecta y sincroniza con Odoo para renovarla.');if(networkAvailable()&&!manualOffline())Caja.online();return false}
  if(role==='admin'&&!db.admin||role==='cash'&&!db.cash){AurisUI.notice('Función restringida por Odoo');return false}
  return true
 }
@@ -78,11 +80,11 @@ function draw(){
  if(manual)$('update').hidden=true
  $('hello').textContent=db.name&&!db.loggedOut?'Hola, '+db.name:'Activa tu caja'
  $('who').textContent=db.uid&&!db.loggedOut?(db.admin?'Administrador':db.cash?'Caja':'Vendedor')+' · '+(unlocked?'Autorizado':'Bloqueado'):'Entra en Odoo'
- $('state').textContent=manual?'Offline manual':msg;$('when').textContent='Última sincronización · '+(db.last||'Sin descargar')
+ $('state').textContent=manual?'Offline manual':!networkAvailable()?'Offline · sin red':msg;$('when').textContent='Última sincronización · '+(db.last||'Sin descargar')
  $('count').textContent=ps.length;$('empty').textContent=pending().length;$('orders').textContent=ps.filter(p=>p.minimum!==null&&p.minimum!==undefined&&p.stock<p.minimum).length
  let ts=(db.loggedOut||!unlocked?[]:ticketList()).filter(t=>['Pagado','Pagado local','Pago por sincronizar'].includes(t.status));$('total').textContent=money(ts.reduce((s,t)=>s+t.total,0))
- $('refresh').textContent=manual?(needsPin?'Desbloquear caja':'Sincronización pausada'):busy?'Sincronizando…':db.uid&&!db.loggedOut&&!unlocked?'Desbloquear y sincronizar':'Sincronizar'
- $('refresh').disabled=busy||(manual&&!needsPin);$('logout').disabled=busy
+ $('refresh').textContent=!networkAvailable()&&!manual?(needsPin?'Desbloquear caja':'Sin red · ventas locales'):manual?(needsPin?'Desbloquear caja':'Sincronización pausada'):busy?'Sincronizando…':db.uid&&!db.loggedOut&&!unlocked?'Desbloquear y sincronizar':'Sincronizar'
+ $('refresh').disabled=(!needsPin&&busy)||(manual&&!needsPin)||(!networkAvailable()&&!needsPin);$('logout').disabled=busy
 }
 window.rpcReply=(id,content,error)=>{let w=waiters.get(id);if(!w)return;waiters.delete(id);clearTimeout(w.timer);if(error)w.reject(Error(error));else{try{w.resolve(JSON.parse(content))}catch(e){w.reject(e)}}}
 function api(op,d={}){
@@ -91,8 +93,8 @@ function api(op,d={}){
  return new Promise((resolve,reject)=>{let id=++rpcSeq;let timer=setTimeout(()=>{waiters.delete(id);reject(Error('Sin conexión con Odoo'))},60000);waiters.set(id,{timer,reject,resolve:j=>{if(j.error){if(j.error.code===100||j.error.data?.name?.includes('SessionExpired'))reject(Error('Sesión vencida'));else resolve({error:j.error.data?.message||'Revisar operación'})}else resolve(j.result)}});Caja.rpc(String(id),JSON.stringify(payload))})
 }
 async function sync(){
+ if(manualOffline()||!networkAvailable()){msg=manualOffline()?'Offline manual':'Offline · sin red';draw();return false}
  if(busy)return false
- if(manualOffline()){msg='Offline manual';draw();return false}
  busy=true;draw()
  try{
   let c=await api('mobile_snapshot')
@@ -152,7 +154,7 @@ function detail(id){
  show('Ficha de producto','<h3>'+esc(p.name)+'</h3>'+[['SKU',p.sku],['Código de barras',p.bar],['Familia',p.family],['Marca',p.brand],['Proveedor',p.supplier],['Unidades físicas',p.stock],['Disponible estimado',p.available],['Mínimo',p.minimum??'Sin configurar'],['Costo neto',db.admin?money(p.cost):'Restringido'],['Neto',money(p.net)],['IVA',money(p.tax)],['Precio final',money(p.gross)],['Fecha registro',format(p.created)],['Estado',p.active?'Activo':'Inactivo'],['Último movimiento',p.last]].map(([k,v])=>'<p>'+esc(k)+' <b>'+esc(v)+'</b></p>').join('')+(db.admin?btn('Ajustar inventario','adjust('+id+')')+(id>0?btn('Editar ficha','productForm('+id+')'):''):'')+btn('Volver a productos','catalog()'))
 }
 function shop(){
- if(!access())return
+ if(!access('user',shop))return
  show('Nueva venta','<input id="q" placeholder="Producto, SKU o código">'+btn('Activar cámara','scan()')+btn('Pausar cámara','pauseCamera()')+'<div id="video"></div><div id="basket"></div><div id="list"></div>','shop')
  $('q').oninput=list;$('q').onkeydown=e=>{if(e.key==='Enter')code(val('q'))};list()
 }
@@ -170,8 +172,8 @@ function list(){
  let q=val('q'),items=Object.values(cart)
  $('basket').innerHTML=items.map(i=>'<div class="row cardline"><button onclick="add('+i.id+',-1)">−</button>'+i.qty+' × '+esc(i.name)+'<b>'+money(i.gross*i.qty)+'</b></div>').join('')+(items.length?'<p>Neto '+money(net(items))+' · IVA '+money(total(items)-net(items))+'</p>'+btn('Generar voucher · '+money(total(items)),'issue()', 'orange'):'')
  let recent=[...new Set(ticketList().filter(t=>t.status.includes('Pagado')||t.status.includes('Pago por')).flatMap(t=>t.items.map(i=>i.id)))].slice(0,3).map(id=>products().find(p=>p.id===id)).filter(Boolean)
- let ps=q?findProducts(q):recent
- $('list').innerHTML=(!q?'<h3>Últimos tres productos vendidos</h3>':'')+(ps.map(p=>'<button class="row cardline" style="width:100%;text-align:left" onclick="add('+p.id+',1)"><span>'+esc(p.name)+'<small>'+esc(p.sku)+' · '+esc(p.bar)+' · Stock '+p.available+'</small></span><b>'+money(p.gross)+' ＋</b></button>').join('')||(q?'NO SE ENCONTRARON PRODUCTOS':'AÚN NO EXISTEN PRODUCTOS VENDIDOS'))
+ let ps=q?findProducts(q):recent.length?recent:products().slice(0,5)
+ $('list').innerHTML=(!q?'<h3>Productos disponibles / recientes</h3>':'')+(ps.map(p=>'<button class="row cardline" style="width:100%;text-align:left" onclick="add('+p.id+',1)"><span>'+esc(p.name)+'<small>'+esc(p.sku)+' · '+esc(p.bar)+' · Stock '+p.available+'</small></span><b>'+money(p.gross)+' ＋</b></button>').join('')||(q?'NO SE ENCONTRARON PRODUCTOS':'AÚN NO EXISTEN PRODUCTOS VENDIDOS'))
 }
 async function issue(){
  if(!access())return
@@ -330,7 +332,7 @@ function batchPreview(mode,rows){
    if(!r[9]||!Number.isFinite(m)||m<0||m>10000||!r[10]||!taxOptions('sale').includes(String(st)))issues.push('Margen o IVA venta inválido')
    let price=c*(1+m/100),fg=clp(price*(1+st/100))
    expected=[gross,price,price*(1+st/100)]
-   preview.push({id:-(Date.now()*1000+i),sku,bar,name,stock:q,available:q,price,gross:fg,net:clp(price),tax:fg-clp(price),cost:c,family:r[7],brand:r[8],supplier:sup,minimum:null,active:true,created:stamp(),last:'Alta por sincronizar'})
+   preview.push({id:-(Date.now()*1000+i),sku,bar,name,stock:q,available:q,price,gross:fg,net:clp(price),tax:fg-clp(price),cost:c,family:r[7],brand:r[8],supplier:sup,minimum:2,active:true,created:stamp(),last:'Alta por sincronizar'})
   }
   expected.forEach((v,j)=>{let idx=r.length-expected.length+j;if(r[idx]&&(!Number.isFinite(nval(r[idx]))||Math.abs(nval(r[idx])-v)>.5))issues.push('Importe '+hdr[idx]+' no coincide')})
   units+=q||0;sum+=(q||0)*(gross||0);if(issues.length)errors.push({row:i+2,sku,issues})
@@ -395,7 +397,7 @@ function thermalReceipt(){let t=ticketByKey(window.currentTicket);if(t)sendTherm
 function testPrinter(){if(!savePrinter())return;show('Prueba de impresión','<h3>AURIS SPA</h3><p>Prueba de impresora '+esc(printer.paper)+' mm</p><p>'+esc(format(stamp()))+'</p>');sendThermal('AURIS SPA\nPRUEBA DE IMPRESION\nPapel '+printer.paper+' mm\n'+format(stamp()))}
 function panel(){
  if(!access())return
- show('Panel de control',btn('Inventario','inventory()')+btn('Operaciones pendientes','pendingList()')+(db.cash?btn('Caja · Vouchers pendientes',"historyList('pending')")+btn('Cobrar voucher por UUID o QR','codePay()'):'')+(db.admin?btn('Productos','catalog(\'buscar\',true)')+btn('Compras','purchaseForm()')+btn('Recepciones','receipts()')+btn('Clientes y proveedores','contacts()')+btn('Márgenes','marginForm()')+btn('Reportes','reports()')+btn('Conciliar venta con conflicto','reviewForm()')+btn('Administración de usuarios y configuración en Odoo','Caja.online()'):'')+btn('Impresoras','printerForm()')+btn('Bloquear caja','lockApp()')+btn('Abrir Odoo','Caja.online()'))
+ show('Panel de control',btn('Inventario','inventory()')+btn('Operaciones pendientes','pendingList()')+(db.cash?btn('Caja · Vouchers pendientes',"historyList('pending')")+btn('Cobrar voucher por UUID o QR','codePay()'):'')+btn('Impresoras','printerForm()')+btn('Bloquear caja','lockApp()')+btn('Abrir Odoo','Caja.online()'))
 }
 function lockApp(){unlocked=false;cart={};$('panel').close();draw()}
 async function logout(){
@@ -408,7 +410,7 @@ window.updateReply=v=>{if(!manualOffline()&&v&&v!==VERSION&&v.split('.').map(Num
 $('update').onclick=()=>Caja.download()
 $('open').onclick=()=>Caja.online()
 $('logout').onclick=logout
-$('refresh').onclick=async()=>{if(db.uid&&!db.loggedOut&&!unlocked&&Caja.hasPin(db.uid))await pin(false);draw();sync()}
+$('refresh').onclick=async()=>{if(db.uid&&!db.loggedOut&&!unlocked&&Caja.hasPin(db.uid))await unlockLocal();draw();sync()}
 document.querySelectorAll('[data-a],[data-page]').forEach(el=>el.onclick=e=>{
  e.preventDefault();let a=el.dataset.a||el.dataset.page
  if(a==='panel')panel()
@@ -438,7 +440,7 @@ $('connection').value=Caja.mode()
 $('connection').onchange=()=>changeConnection(val('connection'))
 $('offlineToggle').onclick=()=>changeConnection(manualOffline()?Caja.previousMode():'offline')
 draw();if(!db.loggedOut)sync()
-setInterval(()=>{if(!db.loggedOut&&!manualOffline())sync()},60000);addEventListener('online',()=>{if(!db.loggedOut&&!manualOffline())sync()})
+setInterval(()=>{if(!db.loggedOut&&!manualOffline())sync()},60000);addEventListener('online',()=>{if(!db.loggedOut&&!manualOffline())sync()});addEventListener('offline',()=>{if(!manualOffline()){msg='Offline · sin red';draw()}})
 function pendingPurchases(){
  let groups=[]
  for(let r of db.ops.filter(x=>live(x)&&x.d.kind==='batch'&&x.d.data.mode==='compras')){

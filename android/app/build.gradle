@@ -9,8 +9,8 @@ android {
         applicationId 'cl.ferreteria.pos'
         minSdk 24
         targetSdk 35
-        versionCode 9
-        versionName '0.6.1'
+        versionCode 10
+        versionName '0.6.2'
         buildConfigField 'String', 'AURIS_LOCAL_URL', configValue('aurisLocalUrl', 'https://odoo-lan.example.com/')
         buildConfigField 'String', 'AURIS_PUBLIC_URL', configValue('aurisPublicUrl', 'https://odoo.example.com/')
         buildConfigField 'String', 'AURIS_CLOUDFLARE_ALIAS', configValue('aurisCloudflareAlias', '')

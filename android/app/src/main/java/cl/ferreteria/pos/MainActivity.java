@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     for(int i=1;;i+=100000){try(Cursor c=db.rawQuery("SELECT substr(data,?,100000) FROM caja WHERE id=1",new String[]{""+i})){if(!c.moveToFirst())return "{}";String t=c.getString(0);if(t.isEmpty())return b.toString();b.append(t);}}}
    @JavascriptInterface public void save(String s){db.execSQL("INSERT OR REPLACE INTO caja VALUES(1,?)",new Object[]{s});}
    @JavascriptInterface public String mode(){return mode;}
+   @JavascriptInterface public boolean hasNetwork(){return networkAvailable();}
    @JavascriptInterface public String previousMode(){
     if(!"offline".equals(mode))return "local".equals(mode)?"local":"public";
     return "local".equals(getPreferences(MODE_PRIVATE).getString("previousConnection","public"))?"local":"public";
@@ -101,6 +102,7 @@ public class MainActivity extends Activity {
     if(!id.matches("[0-9]+"))return;
     final String selected=mode;
     if("offline".equals(selected)){reply(id,null,"Offline manual");return;}
+    if(!networkAvailable()){reply(id,null,"Sin red");return;}
     network.execute(()->{
      try{
       if(!selected.equals(mode)||"offline".equals(mode))throw new IOException("Offline manual");
@@ -238,6 +240,9 @@ public class MainActivity extends Activity {
  void printReply(String val){notice(val);}
  void reply(String id,String content,String error){
   runOnUiThread(()->{if(pos!=null)pos.evaluateJavascript("window.rpcReply("+id+","+JSONObject.quote(content==null?"":content)+","+JSONObject.quote(error==null?"":error)+")",null);});
+ }
+ boolean networkAvailable(){
+  try{android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);return cm!=null&&cm.getActiveNetwork()!=null;}catch(Exception ex){return true;}
  }
  void offlineNotice(){notice("Offline manual activo. Vuelve a conexión desde Inicio.");}
  void openOnline(){openOnlinePath("odoo/buin");}

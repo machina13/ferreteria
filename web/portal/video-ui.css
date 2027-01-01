@@ -45,3 +45,14 @@ nav{z-index:5;background:#075795}nav button:first-child{background:transparent}n
 .catalog-create input,.catalog-create select{margin-bottom:5px}
 @media(max-width:360px){.catalog-selected{grid-template-columns:1fr}.catalog-card{padding:12px}}
 @media(min-width:1024px){#panel.catalog-reference #content{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}.catalog-card{padding:22px}.catalog-selected{grid-template-columns:1fr}}
+
+/* Administracion: acceso unico, desplegable y alineado a la izquierda. */
+.management.admin-unused{display:none}
+.management:has(.admin-fold){padding:0;background:transparent;border:0;box-shadow:none;max-width:740px;margin:8px auto 0;width:calc(100% - 24px);grid-column:auto}
+.admin-fold>summary{display:list-item;list-style-position:inside;cursor:pointer;background:#075795;color:#fff;font-weight:700;padding:12px 14px;border-radius:11px;text-align:left;min-height:44px}
+.admin-fold .quick-actions{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:8px 0}
+.admin-fold .quick-actions>*{display:block;text-align:left;background:#e8f1fa;color:#075795;padding:10px 12px;min-height:44px;border-radius:9px}
+.admin-fold .quick-actions>:first-child{background:#e8f1fa;color:#075795}
+.admin-fold .quick-actions>*:hover{background:#d3e6f8}
+@media(max-width:1023px){.desktop-nav:has(.management:not([hidden])){display:block;position:static;width:auto;background:transparent;padding:0}.desktop-nav:has(.management)>:not(.management){display:none!important}.management:has(.admin-fold){margin-left:12px;max-width:350px}}
+@media(min-width:1024px){.desktop-nav .management:has(.admin-fold){margin:6px 0;width:100%;max-width:none}.desktop-nav .admin-fold>summary{background:#ff8700}.desktop-nav .admin-fold .quick-actions>*{color:#fff;background:#1267a5}.desktop-nav .admin-fold .quick-actions>*:hover{background:#ff8700}}

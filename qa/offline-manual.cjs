@@ -14,9 +14,9 @@ function load(){
  context.Caja={
   read:()=>JSON.stringify(get('db',{})),save:s=>put('db',JSON.parse(s)),mode:()=>get('mode','public'),previousMode:()=>get('previous','public'),
   select(v){if(!['public','local','offline'].includes(v))return false;if(v!=='offline')put('previous',v);else if(this.mode()!=='offline')put('previous',this.mode());put('mode',v);return true},
-  hasPin:()=>get('hasPin',false),pin:(u,p,c)=>{if(c)put('hasPin',true);return p==='654321'},
+  hasNetwork:()=>get('network',true),hasPin:()=>get('hasPin',false),pin:(u,p,c)=>{if(c)put('hasPin',true);return p==='654321'},
   rpc(id,s){
-   const [op,d]=JSON.parse(s).params.args;calls.push([op,d]);assert.notEqual(this.mode(),'offline','unexpected RPC during manual offline');
+   const [op,d]=JSON.parse(s).params.args;calls.push([op,d]);assert.notEqual(this.mode(),'offline','unexpected RPC during manual offline');assert(this.hasNetwork(),'unexpected RPC without network');
    let snap=get('snapshot',initial),answer;
    if(op==='mobile_snapshot')answer=snap;
    else{
@@ -43,7 +43,7 @@ const js=s=>vm.runInContext(s,context);
 async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(r=>setTimeout(r,10))}throw Error('timeout: '+s)}
 (async()=>{
  load();await wait("!busy&&msg==='Conectado'&&unlocked");
- assert.equal(js('VERSION'),'0.6.0');
+ assert.equal(js('VERSION'),'0.6.2');
  await js("$('offlineToggle').onclick()");assert.equal(js("$('state').textContent"),'Offline manual');assert.equal(js("$('connection').value"),'offline');assert(js("$('refresh').disabled"));
  await js("shop();$('q').value='F001';list();add(1,1);window.accept=false;issue()");assert(js("pending().length===0&&Object.keys(cart).length===1"));js("window.accept=true;cart={};");
  await js("window.baseline=calls.length;listeners.online();timers.forEach(f=>f());shop();$('q').value='F001';list();add(1,1);(async()=>{await issue();payForm();await payCommit();await confirmDelivery()})()");
@@ -68,5 +68,13 @@ async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(
  await js("$('offlineToggle').onclick()");await wait("!busy&&pending().length===0&&msg==='Conectado'");
  assert(js("project()[0].stock===4&&ticketByKey('"+partialKey+"').delivery&&calls.filter(c=>c[0]==='mobile_apply'&&c[1].kind==='deliver_partial').length===2"));
  console.log("PASS: partial deliveries survive restart, synchronize both UUIDs and do not move stock a second time");
+ put('network',false);load();assert(js("!unlocked&&calls.length===0&&$('state').textContent==='Offline · sin red'"));
+ js('shop()');await wait("unlocked&&page==='shop'");assert(js("calls.length===0"));
+ await js("add(1,1);(async()=>{await issue();payForm();await payCommit();await confirmDelivery()})()");
+ assert(js("pending().length===3&&project()[0].stock===3&&calls.length===0"));
+ load();assert(js("pending().length===3&&calls.length===0"));js('shop()');await wait("unlocked&&page==='shop'");
+ put('network',true);js("listeners.online()");await wait("!busy&&pending().length===0&&msg==='Conectado'");
+ assert(js("project()[0].stock===3&&calls.filter(c=>c[0]==='mobile_sale').length===1&&calls.filter(c=>c[0]==='mobile_apply').length===2"));
+ console.log("PASS: automatic offline without WiFi/mobile data, PIN and sale after restart, no RPC until network returns");
  process.exit(0)
 })().catch(e=>{console.error(e);process.exit(1)})
