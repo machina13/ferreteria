@@ -30,7 +30,7 @@ def regularize(env):
         vals={}
         if p in missing:vals['taxes_id']=[Command.set((p.taxes_id.filtered(lambda t:t.company_id!=company)|included).ids)]
         if not vat19(p.supplier_taxes_id,company,'purchase'):vals['supplier_taxes_id']=[Command.set((p.supplier_taxes_id.filtered(lambda t:t.company_id!=company)|purchase).ids)]
-        if vals:p.write(vals)
+        if vals:p.product_tmpl_id.write(vals)
         if p.id in prices:
             calc=included.compute_all(p.lst_price,company.currency_id,1,product=p)
             require(calc['total_included']==company.currency_id.round(prices[p.id]),'Precio final cambió: '+p.default_code)
