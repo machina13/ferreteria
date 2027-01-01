@@ -65,3 +65,37 @@ catalog=function(mode='buscar',all=false){catalogCamera060(mode,all);if(page!=='
 function catalogPause060(){stop();if($('catalogVideo060'))$('catalogVideo060').innerHTML=''}
 function catalogScan060(){catalogPause060();let box=$('catalogVideo060');if(!box)return;box.innerHTML='<video id="catalogCam060" muted playsinline></video>';try{reader=new ZXing.BrowserMultiFormatReader();reader.decodeFromVideoDevice(null,$('catalogCam060'),r=>{if(r&&reader&&page==='catalog'&&$('q')){let code=r.getText();catalogPause060();$('q').value=code;$('q').oninput()}}).catch(()=>{if($('catalogVideo060'))$('catalogVideo060').textContent='Cámara no disponible; utiliza búsqueda manual.'})}catch(e){AurisUI.notice('Cámara no disponible')}}
 
+
+
+/* Vista Buscar: layout integrado y selección única. */
+const searchPanel=document.getElementById('panel'),searchHome=document.querySelector('main'),searchTop=searchHome.querySelector('.top'),searchAnchor=document.createComment('auris-search-top');
+searchTop.before(searchAnchor);
+function searchLayout(active){
+ if(active){searchPanel.insertBefore(searchTop,document.getElementById('content'));searchPanel.classList.add('catalog-reference');}
+ else{searchAnchor.after(searchTop);searchPanel.classList.remove('catalog-reference');}
+}
+searchPanel.addEventListener('close',()=>searchLayout(false));
+const searchHTML=(admin)=>'<section class="card catalog-card"><h2>Productos y catálogo</h2><div class="catalog-searchline"><input id="q" type="search" aria-label="Buscar producto" placeholder="SKU, código o descripción"><button type="button" id="catalogRead">📷 Leer</button></div><div id="catalogCameraSlot"></div><p class="catalog-hint">Máximo 5 coincidencias. Selecciona un SKU para consultar sus movimientos.</p><div id="catalogMatches"></div><div id="catalogSelected" hidden></div></section>'+(admin?'<section class="card catalog-card catalog-create"><h2>Crear producto / familia</h2><div id="catalogCreate"></div></section>':'');
+function wireCatalog(getProducts,actions,admin,unit,price){
+ let selected=null;
+ const input=$('q'),hits=$('catalogMatches'),box=$('catalogSelected');
+ const render=()=>{const q=input.value.trim(),ps=getProducts(q).slice(0,5);if(!ps.some(p=>p.id===selected))selected=null;
+ hits.innerHTML=ps.map(p=>'<button type="button" class="row catalog-match" data-sku-id="'+Number(p.id)+'" aria-pressed="'+(p.id===selected)+'"><span>'+esc([p.sku,p.name].filter(Boolean).join(' · '))+'<small>'+money(price(p))+' · '+esc(p.family||'General')+' · '+(p.active===false?'INACTIVO':'ACTIVO')+'</small></span><b>'+esc(p.stock)+' '+esc(unit(p))+'</b></button>').join('')||(q?'<p class="catalog-hint">No se encontraron productos.</p>':'');
+ const p=ps.find(p=>p.id===selected);box.hidden=!p;box.innerHTML=p?'<div class="sku-summary catalog-selected"><div><strong>'+esc([p.sku,p.name].filter(Boolean).join(' · '))+'</strong><small>Stock físico: '+esc(p.stock)+' · '+(p.active===false?'INACTIVO':'ACTIVO')+'</small></div>'+ (admin?actions(p):'')+'</div>':'';
+ };
+ hits.onclick=e=>{const row=e.target.closest('[data-sku-id]');if(row){selected=Number(row.dataset.skuId);render()}};
+ input.oninput=()=>{selected=null;render()};render();return render;
+}
+
+const catalogShow=show;
+show=function(t,h,id=''){searchLayout(false);return catalogShow(t,h,id)};
+const legacyCatalog=catalog;
+catalog=function(mode='buscar',all=false){
+ if(mode!=='buscar')return legacyCatalog(mode,all);if(!access())return;
+ show('Productos y catálogo',searchHTML(!!db.admin),'catalog');searchLayout(true);
+ nav060.querySelectorAll('button,a').forEach(x=>x.removeAttribute('aria-current'));nav060.querySelector('[data-a=buscar]').setAttribute('aria-current','page');
+ $('catalogCameraSlot').innerHTML='<div id="catalogVideo060"></div>';
+ wireCatalog(q=>all&&!q?(db.admin?project():products()):findProducts(q,db.admin?project():products()),skuActions060,!!db.admin,p=>p.unit||'un.',p=>p.gross);
+ $('catalogRead').onclick=()=>{if(reader)catalogPause060();else catalogScan060()};
+ if(db.admin){const mount=$('catalogCreate'),original=show;try{show=(t,h)=>{mount.innerHTML=h};productForm(0)}finally{show=original}mount.insertAdjacentHTML('beforeend',btn('Carga masiva',"batchForm('productos')"));}
+};

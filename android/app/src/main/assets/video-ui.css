@@ -21,3 +21,27 @@ nav{z-index:5;background:#075795}nav button:first-child{background:transparent}n
 .delivery-card,.audit-row{border-bottom:1px solid #dce7f1;padding:10px 0}.delivery-card small,.audit-row small{display:block;color:#526579}.inline-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px}.inline-fields label{display:block;font-size:13px;font-weight:600}.inline-fields input,.inline-fields select{width:100%;min-height:42px;padding:10px;border:1px solid #ccdbea;border-radius:10px;background:white;font:inherit}
 @media(min-width:1024px){body{--sidebar:244px}header .brand{max-width:none;padding:15px 24px;min-height:65px}.desktop-nav{top:70px;background:#075795;color:white;border:0}.desktop-nav strong,.desktop-nav button,.desktop-nav a{color:white}.desktop-nav small{color:#c4def1}.desktop-nav button:hover,.desktop-nav a:hover,.desktop-nav button[aria-current=page]{background:#ff8700;color:#fff}.management{grid-column:1/-1}.management .quick-actions{grid-template-columns:repeat(4,minmax(0,1fr))}.summary .stats{grid-template-columns:repeat(5,minmax(0,1fr))}.top{grid-template-columns:1.2fr 1fr 1fr 140px}.grid button{min-height:96px}}
 @media print{header,.desktop-nav,nav,.sku-actions{display:none!important}}
+
+/* Buscar: misma composición visual en APK y portal responsivo. */
+#panel.catalog-reference{background:transparent;border:0;box-shadow:none;min-height:0;max-height:none}
+#panel.catalog-reference>.bar{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+#panel.catalog-reference>.bar:focus-within{position:static;width:auto;height:auto;clip-path:none;padding:10px}
+#panel.catalog-reference>.top{margin-bottom:12px}
+#panel.catalog-reference #content{padding:0;display:grid;gap:12px}
+.catalog-card{padding:16px;min-width:0}
+.catalog-card h2{font-size:20px;margin:0 0 14px}
+.catalog-searchline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.catalog-searchline input{margin:0;min-width:0}
+#content .catalog-searchline button{background:#075795;color:#fff;border-radius:24px;padding:9px 15px;min-height:44px;white-space:nowrap}
+#catalogCameraSlot video{width:100%;max-height:180px}
+.catalog-hint{color:#526579;font-size:14px;margin:9px 0 4px}
+#content .catalog-match{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 4px;border-radius:0;background:white;font-weight:700}
+.catalog-match span{min-width:0;overflow-wrap:anywhere}
+.catalog-match small,.catalog-selected small{display:block;color:#526579;font-weight:400;font-size:12px}
+.catalog-match[aria-pressed=true]{background:#f0f6fd!important}
+.catalog-selected{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px;align-items:center;margin-top:12px;border:1px solid #dce7f1}
+.catalog-selected .sku-actions{margin:0;gap:5px}
+#content .catalog-selected .sku-actions button{font-size:12px;padding:6px 8px;min-height:36px;border-radius:18px}
+.catalog-create input,.catalog-create select{margin-bottom:5px}
+@media(max-width:360px){.catalog-selected{grid-template-columns:1fr}.catalog-card{padding:12px}}
+@media(min-width:1024px){#panel.catalog-reference #content{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}.catalog-card{padding:22px}.catalog-selected{grid-template-columns:1fr}}

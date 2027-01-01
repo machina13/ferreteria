@@ -31,9 +31,9 @@ async function edit060(id){
  $('eSave').onclick=async()=>{let b=$('eSave'),d={id,version:p.version,sku:v060('eSku'),bar:v060('eBar'),name:v060('eName'),family:v060('eFam'),brand:v060('eBrand'),supplier:v060('eSup'),cost:n060('eCost'),price:n060('ePrice'),active:v060('eActive')==='Activo'};if(!d.sku||!d.bar||!d.name||!d.family||!d.brand||!d.supplier||![d.cost,d.price].every(x=>Number.isFinite(x)&&x>=0))return AurisUI.notice('Complete la ficha');if(!await AurisUI.confirm('¿Guardar cambios?'))return;b.disabled=true;try{let r=await apply060('edit_product',d);if(!r?.number)throw Error(r?.error||'Sin confirmación');await sync();display('Producto actualizado','<p>Operación '+esc(r.number)+' registrada en Odoo.</p>')}catch(e){AurisUI.notice(e.message);if(b.isConnected)b.disabled=false}};
 }
 
-async function new060(){
+async function new060(mount=null){
  if(!admin060())return;const s=await api('mobile_snapshot'),tax=t=>[...new Set((s.taxes||[]).filter(x=>x.type===t&&!x.include).map(x=>String(x.amount)))];
- display('Crear producto / familia','<div class="inline-fields">'+f060('nSku','SKU único')+f060('nBar','EAN/UPC')+f060('nName','Descripción')+sel060('nFam','Familia',s.families||[])+f060('nBrand','Marca')+sel060('nSup','Proveedor',(s.suppliers||[]).map(x=>x.name))+f060('nCost','Costo neto','','number')+f060('nQty','Stock inicial',0,'number')+sel060('nTax','IVA compra',tax('purchase'),'19')+sel060('nSale','IVA venta',tax('sale'),'19')+f060('nMargin','Recargo sobre costo (%)',20,'number')+f060('nNet','Precio neto','','number')+f060('nGross','Precio con IVA','','number')+'</div><p id="nMin"></p><button id="nSave" class="print">Validar ficha</button><div id="nResult"></div>');
+ const formHTML='<div class="inline-fields">'+f060('nSku','SKU único')+f060('nBar','EAN/UPC')+f060('nName','Descripción')+sel060('nFam','Familia',s.families||[])+f060('nBrand','Marca')+sel060('nSup','Proveedor',(s.suppliers||[]).map(x=>x.name))+f060('nCost','Costo neto','','number')+f060('nQty','Stock inicial',0,'number')+sel060('nTax','IVA compra',tax('purchase'),'19')+sel060('nSale','IVA venta',tax('sale'),'19')+f060('nMargin','Recargo sobre costo (%)',20,'number')+f060('nNet','Precio neto','','number')+f060('nGross','Precio con IVA','','number')+'</div><p id="nMin"></p><button id="nSave" class="print">Validar ficha</button><div id="nResult"></div>'; if(mount){if(!mount.isConnected)return;mount.innerHTML=formHTML}else display('Crear producto / familia',formHTML);
  const update=()=>{let c=n060('nCost'),m=n060('nMargin'),t=n060('nSale');if([c,m,t].every(Number.isFinite)&&c>=0&&m>=0){$('nNet').value=(c*(1+m/100)).toFixed(2);$('nGross').value=(c*(1+m/100)*(1+t/100)).toFixed(2)}$('nMin').textContent='Punto de reorden sugerido: '+Math.max(1,Math.ceil(Math.max(0,n060('nQty')||0)*.2))+' unidades. Configúralo después del alta en Ajustar stock.'};
  ['nCost','nMargin','nSale','nQty'].forEach(x=>$(x).oninput=update);const calc=from=>{let c=n060('nCost'),n=n060(from);if(from==='nGross')n/=1+n060('nSale')/100;if(c>0&&n>=c){$('nMargin').value=((n/c-1)*100).toFixed(6);update()}};$('nNet').onchange=()=>calc('nNet');$('nGross').onchange=()=>calc('nGross');update();
  $('nSave').onclick=async()=>{let b=$('nSave');b.disabled=true;try{let vals=['nSku','nBar','nName','nQty','nSup','nCost','nTax','nFam','nBrand','nMargin','nSale'].map(v060);let cols=['SKU','Codigo','Descripcion','Cantidad','Proveedor','CostoNeto','IVACompra','Familia','Marca','Margen','IVAVenta','CostoBruto','PrecioNeto','PrecioFinal'];let csv=[cols,[...vals,'','','']].map(x=>x.map(y=>'"'+String(y).replaceAll('"','""')+'"').join(',')).join('\n'),raw=btoa(String.fromCharCode(...new TextEncoder().encode(csv)));let r=await call('batch',['productos',raw]);if(!r.length||r.some(x=>x.errors.length)){$('nResult').textContent=r.map(x=>x.errors.join(' · ')).join(' · ')||'Sin filas válidas';return}if(await AurisUI.confirm('¿Registrar SKU validado?')){await call('batch',['productos',raw,true,crypto.randomUUID()]);await sync();display('Producto registrado','<p>Alta confirmada por Odoo. Configura el punto de reorden desde la ficha.</p>')}}catch(e){AurisUI.notice(e.message)}finally{if(b.isConnected)b.disabled=false}};
@@ -101,3 +101,38 @@ find=function(mode){find060(mode);if(!$('q'))return;content.insertAdjacentHTML('
 const runCart060=run;
 run=async function(k){let [op,id]=k.split(':');if(op==='stepplus'||op==='stepcart'){let p=get(id);if(!p)return;let n=(basket[id]||0)+(op==='stepplus'?1:-1);if(n>p.available)return AurisUI.notice('Stock disponible insuficiente');if(n<=0)delete basket[id];else basket[id]=n;draw();return}return runCart060(k)};
 
+
+
+/* Vista Buscar: layout integrado y selección única. */
+const searchPanel=document.getElementById('panel'),searchHome=document.querySelector('main'),searchTop=searchHome.querySelector('.top'),searchAnchor=document.createComment('auris-search-top');
+searchTop.before(searchAnchor);
+function searchLayout(active){
+ if(active){searchPanel.insertBefore(searchTop,document.getElementById('content'));searchPanel.classList.add('catalog-reference');}
+ else{searchAnchor.after(searchTop);searchPanel.classList.remove('catalog-reference');}
+}
+searchPanel.addEventListener('close',()=>searchLayout(false));
+const searchHTML=(admin)=>'<section class="card catalog-card"><h2>Productos y catálogo</h2><div class="catalog-searchline"><input id="q" type="search" aria-label="Buscar producto" placeholder="SKU, código o descripción"><button type="button" id="catalogRead">📷 Leer</button></div><div id="catalogCameraSlot"></div><p class="catalog-hint">Máximo 5 coincidencias. Selecciona un SKU para consultar sus movimientos.</p><div id="catalogMatches"></div><div id="catalogSelected" hidden></div></section>'+(admin?'<section class="card catalog-card catalog-create"><h2>Crear producto / familia</h2><div id="catalogCreate"></div></section>':'');
+function wireCatalog(getProducts,actions,admin,unit,price){
+ let selected=null;
+ const input=$('q'),hits=$('catalogMatches'),box=$('catalogSelected');
+ const render=()=>{const q=input.value.trim(),ps=getProducts(q).slice(0,5);if(!ps.some(p=>p.id===selected))selected=null;
+ hits.innerHTML=ps.map(p=>'<button type="button" class="row catalog-match" data-sku-id="'+Number(p.id)+'" aria-pressed="'+(p.id===selected)+'"><span>'+esc([p.sku,p.name].filter(Boolean).join(' · '))+'<small>'+money(price(p))+' · '+esc(p.family||'General')+' · '+(p.active===false?'INACTIVO':'ACTIVO')+'</small></span><b>'+esc(p.stock)+' '+esc(unit(p))+'</b></button>').join('')||(q?'<p class="catalog-hint">No se encontraron productos.</p>':'');
+ const p=ps.find(p=>p.id===selected);box.hidden=!p;box.innerHTML=p?'<div class="sku-summary catalog-selected"><div><strong>'+esc([p.sku,p.name].filter(Boolean).join(' · '))+'</strong><small>Stock físico: '+esc(p.stock)+' · '+(p.active===false?'INACTIVO':'ACTIVO')+'</small></div>'+ (admin?actions(p):'')+'</div>':'';
+ };
+ hits.onclick=e=>{const row=e.target.closest('[data-sku-id]');if(row){selected=Number(row.dataset.skuId);render()}};
+ input.oninput=()=>{selected=null;render()};render();return render;
+}
+
+const catalogDisplay=display;
+display=function(t,h){searchLayout(false);return catalogDisplay(t,h)};
+const legacySearch=find;
+find=function(mode){
+ if(mode!=='buscar')return legacySearch(mode);
+ display('Productos y catálogo',searchHTML(!!meta.admin));searchLayout(true);
+ nav060.querySelectorAll('button,a').forEach(x=>x.removeAttribute('aria-current'));nav060.querySelector('[data-a=buscar]').setAttribute('aria-current','page');
+ $('catalogCameraSlot').innerHTML='<video id="cam" playsinline muted hidden></video>';
+ const render=wireCatalog(q=>search(q,meta.admin?catalog:active()),skuActions060,!!meta.admin,p=>p.unit||'un.',p=>p.gross??p.price);
+ $('catalogRead').onclick=async()=>{const v=$('cam');if(stream){stopCamera();v.hidden=true;return}v.hidden=false;try{await camera()}catch(e){stopCamera();AurisUI.notice(e.message)}finally{v.hidden=true}};
+ if(meta.admin){const mount=$('catalogCreate');mount.textContent='Cargando formulario…';new060(mount).catch(e=>{if(mount.isConnected)mount.textContent='No se pudo cargar el formulario: '+e.message});}
+};
+const sidebarSearch=document.querySelector('.desktop-nav [data-a=all]');if(sidebarSearch){const b=document.createElement('button');b.dataset.a='buscar';b.textContent='Buscar producto';sidebarSearch.before(b)}
