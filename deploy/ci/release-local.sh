@@ -27,8 +27,10 @@ ci_passed(){
     python3 -c 'import json,sys; d=json.load(sys.stdin); r=d.get("workflow_runs",[]); sys.exit(not (r and r[0]["head_sha"]==sys.argv[1] and r[0]["status"]=="completed" and r[0]["conclusion"]=="success"))' "$1"
 }
 android_tools(){
+  local -a mounts=()
+  while [[ ${1:-} == -v ]]; do mounts+=("$1" "$2"); shift 2; done
   docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
-    -v "$ANDROID_TOOLS/android-15:/tools:ro" "$@" eclipse-temurin:17-jdk
+    -v "$ANDROID_TOOLS/android-15:/tools:ro" "${mounts[@]}" eclipse-temurin:17-jdk "$@"
 }
 live_version(){
   android_tools -v "$PORTAL/descargas/Auris.apk:/previous.apk:ro" \
@@ -78,6 +80,7 @@ PY
   else
     echo changed >"$s/backend"
   fi
+  chmod -R a+rX "$s/source/odoo/addons"
   qa_backend "$s" "${sha:0:12}"
   local versions code version
   versions=$(live_version)
@@ -175,7 +178,7 @@ publish(){
       echo "Maintenance remains active; database backup: $backup/db.dump. Never automatically overwrite live sales."
       return "$rc"
     fi
-    if (( edges_stopped )); then docker start "$EDGE" "$PUBLIC_EDGE" >/dev/null || true; fi
+    if (( edges_stopped )); then docker start "$WEB" "$EDGE" "$PUBLIC_EDGE" >/dev/null || true; fi
     return "$rc"
   }
   trap rollback ERR
