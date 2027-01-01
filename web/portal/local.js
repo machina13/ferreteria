@@ -12,7 +12,7 @@ async function refresh(){
 const active=()=>catalog.filter(p=>p.active),get=id=>catalog.find(p=>p.id==id)
 panel.addEventListener('close',stopCamera);
 function display(t,h){stopCamera();$('title').textContent=t;content.innerHTML=h;panel.openPage();panel.scrollTop=0}
-function rows(a,kind='detail'){return a.map(p=>btn(kind+':'+p.id,'<span>'+esc(p.sku)+' · '+esc(p.name)+' · '+esc(p.bar)+'<small>'+esc(p.brand)+' · '+esc(p.supplier)+'<br>'+qty(p.stock)+' '+esc(p.unit)+' · Disponible '+qty(p.available)+' · '+money(p.price)+(p.minimum===null?' · Sin mínimo':' · Mín. '+p.minimum+' · Faltan '+Math.max(0,p.minimum-p.stock))+'</small></span>')).join('')||empty}
+function rows(a,kind='detail'){return a.map(p=>btn(kind+':'+p.id,'<span>'+esc(p.sku)+' · '+esc(p.name)+' · '+esc(p.bar)+'<small>'+esc(p.brand)+' · '+esc(p.supplier)+'<br>'+qty(p.stock)+' '+esc(p.unit)+' · Disponible '+qty(p.available)+' · '+money(p.gross??p.price)+(p.minimum===null?' · Sin mínimo':' · Mín. '+p.minimum+' · Faltan '+Math.max(0,p.minimum-p.stock))+'</small></span>')).join('')||empty}
 function find(mode){
  display(mode==='stock'?'Existencias por producto':titles[mode]||'Buscar producto','<input id="q" placeholder="'+(mode==='stock'?'BUSCAR PRODUCTO POR SKU':'BUSCAR POR SKU O DESCRIPCIÓN')+'"><div id="hits"></div>')
  $('q').oninput=()=>{$('hits').innerHTML=$('q').value.trim()?(rows(search($('q').value).slice(0,40))||'').replace(empty,'NO SE ENCONTRARON PRODUCTOS'):''};$('q').focus()
@@ -33,7 +33,7 @@ async function sell(){
  $('q').oninput=()=>{$('hits').innerHTML=$('q').value?rows(search($('q').value,active()).slice(0,20),'add'):''};draw()
 }
 function draw(){
- $('basket').innerHTML=Object.entries(basket).map(([id,n])=>'<div class="row"><span>'+esc(get(id).name)+'<br>'+n+' × '+money(get(id).price)+' = '+money(n*get(id).price)+'</span><button data-a="add:'+id+'">Cantidad</button><button data-a="remove:'+id+'">×</button></div>').join('')+(Object.keys(basket).length?'<button class="print" data-a="emit">GENERAR VOUCHER</button>':'Carrito vacío')
+ $('basket').innerHTML=Object.entries(basket).map(([id,n])=>'<div class="row"><span>'+esc(get(id).name)+'<br>'+n+' × '+money(get(id).gross??get(id).price)+' = '+money(n*(get(id).gross??get(id).price))+'</span><button data-a="add:'+id+'">Cantidad</button><button data-a="remove:'+id+'">×</button></div>').join('')+(Object.keys(basket).length?'<button class="print" data-a="emit">GENERAR VOUCHER</button>':'Carrito vacío')
 }
 function receipt(t){
  const d=t.data
@@ -74,7 +74,7 @@ async function run(k){
  let t=await api(op,{id,method:arg});await sync();return receipt(t)}
  if(op==='discard'){if(await AurisUI.confirm('¿Descartar el envío local? Comprueba primero si el voucher ya figura en caja.')){localStorage.setItem(queueKey(),JSON.stringify(queue().filter(x=>x.key!==id)));$('empty').textContent=tasks().length;return run('pending')}return}
  if(op==='localqueue')return display('Envíos locales','<button data-a="retry" class="print">Reintentar envío</button>'+queue().map(x=>'<p>Voucher · '+esc(x.date)+' · '+esc(x.key)+' · '+x.items.length+' líneas · Sin sincronizar · '+esc(x.error||'')+'</p>'+btn('discard:'+x.key,'Descartar solicitud local')).join('')||empty)
- if(op==='detail')return display(p.name,'<p>SKU '+esc(p.sku)+' · Código '+esc(p.bar)+'</p><p>'+esc(p.family)+' · '+esc(p.brand)+' · '+esc(p.supplier)+'</p><p>Registro '+fmt(p.created)+'</p><p>Stock '+p.stock+' '+esc(p.unit)+' · Reservado '+p.reserved+' · Disponible '+p.available+' · Mínimo '+(p.minimum??'sin configurar')+' · '+(p.active?'Activo':'Inactivo')+'</p><p>Último movimiento '+esc(p.last)+'</p><p>Precio '+money(p.price)+'</p>'+(meta.admin?'<p>Costo '+money(p.cost)+'</p>'+btn('adjust:'+id,'Ajustar')+btn('minimum:'+id,'Configurar mínimo'):''))
+ if(op==='detail')return display(p.name,'<p>SKU '+esc(p.sku)+' · Código '+esc(p.bar)+'</p><p>'+esc(p.family)+' · '+esc(p.brand)+' · '+esc(p.supplier)+'</p><p>Registro '+fmt(p.created)+'</p><p>Stock '+p.stock+' '+esc(p.unit)+' · Reservado '+p.reserved+' · Disponible '+p.available+' · Mínimo '+(p.minimum??'sin configurar')+' · '+(p.active?'Activo':'Inactivo')+'</p><p>Último movimiento '+esc(p.last)+'</p><p>Precio '+money(p.gross??p.price)+'</p>'+(meta.admin?'<p>Costo '+money(p.cost)+'</p>'+btn('adjust:'+id,'Ajustar')+btn('minimum:'+id,'Configurar mínimo'):''))
  if(['adjust','minimum'].includes(op)){
  let v=await AurisUI.prompt(op==='adjust'?'Conteo físico. Registrado: '+p.stock:'Mínimo');if(v===null||!v.trim())return
  let reason=op==='adjust'?await AurisUI.prompt('Motivo del ajuste'):'Mínimo'

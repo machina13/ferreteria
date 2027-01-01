@@ -8,7 +8,7 @@ sales:'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
 help:'M6 8a6 6 0 1 1 9 5q-3 1-3 4m0 4v.2',
 home:'M3 10l9-8 9 8v12H3z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',menu:'M2 5h20M2 12h20M2 19h20'}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(e.dataset.icon==='help'?3.6:1.9)+'"><path d="'+icons[e.dataset.icon]+'"/></svg>')
-const VERSION='0.6.2',MAX_DAYS=7
+const VERSION='0.6.3',MAX_DAYS=7
 const manualOffline=()=>Caja.mode()==='offline'
 const networkAvailable=()=>{try{return typeof Caja.hasNetwork!=='function'||Caja.hasNetwork()}catch{return true}}
 let unlockPending=null;const unlockLocal=()=>unlockPending||(unlockPending=pin(false).finally(()=>{unlockPending=null;draw()}))
@@ -275,7 +275,7 @@ function marginFor(sku,family,brand,supplier){
  for(let type of ['sku','family','brand','supplier','general']){let x=r.find(r=>r.type===type&&(type==='general'||r.value===vals[type]));if(x)return x.margin}
  return ''
 }
-function taxOptions(kind){return [...new Set((db.taxes||[]).filter(t=>t.type===kind&&!t.include).map(t=>String(t.amount)))].sort()}
+function taxOptions(kind){return [...new Set((db.taxes||[]).filter(t=>t.type===kind&&!t.include&&t.amount>=0).map(t=>String(t.amount)))].sort()}
 function productForm(id=0){
  if(!access('admin'))return
  let p=project().find(x=>x.id===id)||{},isEdit=!!id
@@ -332,7 +332,7 @@ function batchPreview(mode,rows){
    if(!r[9]||!Number.isFinite(m)||m<0||m>10000||!r[10]||!taxOptions('sale').includes(String(st)))issues.push('Margen o IVA venta inválido')
    let price=c*(1+m/100),fg=clp(price*(1+st/100))
    expected=[gross,price,price*(1+st/100)]
-   preview.push({id:-(Date.now()*1000+i),sku,bar,name,stock:q,available:q,price,gross:fg,net:clp(price),tax:fg-clp(price),cost:c,family:r[7],brand:r[8],supplier:sup,minimum:2,active:true,created:stamp(),last:'Alta por sincronizar'})
+   preview.push({id:-(Date.now()*1000+i),sku,bar,name,stock:q,available:q,price,gross:fg,net:clp(price),tax:fg-clp(price),cost:c,family:r[7],brand:r[8],supplier:sup,sale_tax_configured:true,sale_tax_labels:[st+' %'],purchase_tax_configured:true,purchase_tax_labels:[t+' %'],purchase_tax:clp(c*t/100),purchase_gross:clp(gross),minimum:2,active:true,created:stamp(),last:'Alta por sincronizar'})
   }
   expected.forEach((v,j)=>{let idx=r.length-expected.length+j;if(r[idx]&&(!Number.isFinite(nval(r[idx]))||Math.abs(nval(r[idx])-v)>.5))issues.push('Importe '+hdr[idx]+' no coincide')})
   units+=q||0;sum+=(q||0)*(gross||0);if(issues.length)errors.push({row:i+2,sku,issues})

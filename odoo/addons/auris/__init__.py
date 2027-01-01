@@ -346,7 +346,20 @@ class Ticket(models.Model):
                 m=p.sudo().orderpoint_ids.filtered(lambda a:a.location_id==loc)[:1]
                 sup=p.sudo().seller_ids[:1]
                 move=e['stock.move'].sudo().search([('product_id','=',p.id),('state','=','done')],order='date desc,id desc',limit=1)
-                out.append(dict(reserved=reserved.get(p.id,0),available=p.with_context(location=loc.id).free_qty-reserved.get(p.id,0),id=p.id,name=p.name,sku=p.default_code or '',bar=p.barcode or '',brand=p.auris_brand or 'SIN MARCA',supplier=sup.partner_id.name or 'SIN PROVEEDOR',family=', '.join(p.pos_categ_ids.mapped('name')) or p.categ_id.name,stock=p.with_context(location=loc.id).qty_available,minimum=m.product_min_qty if m else None,price=p.lst_price,cost=p.standard_price if admin else None,created=str(p.create_date),active=p.active,unit=p.uom_id.with_context(lang='es_CL').name,last=(move.reference or '')+' '+str(move.date) if move else '—'))
+                taxes=p.taxes_id.filtered(lambda a:a.company_id==e.company and a.active)
+                calc=taxes.compute_all(p.lst_price,e.company.currency_id,1,product=p)
+                purchase=p.supplier_taxes_id.filtered(lambda a:a.company_id==e.company and a.active) if admin else e['account.tax']
+                fiscal=dict(net=calc['total_excluded'],gross=calc['total_included'],tax=calc['total_included']-calc['total_excluded'],sale_tax_configured=bool(taxes),sale_tax_labels=taxes.mapped('name'))
+                if admin:
+                    cost=p.standard_price
+                    pc=purchase.compute_all(cost,e.company.currency_id,1,product=p)
+                    profit=calc['total_excluded']-cost
+                    fiscal.update(purchase_tax_configured=bool(purchase),purchase_tax_labels=purchase.mapped('name'),purchase_tax=pc['total_included']-pc['total_excluded'],purchase_gross=pc['total_included'],profit=profit,margin_pct=100*profit/calc['total_excluded'] if calc['total_excluded'] else None,markup_pct=100*profit/cost if cost else None)
+                    default=e.company.account_sale_tax_id
+                    if not taxes and default and default.amount_type=='percent' and not default.price_include:
+                        simulated=default.compute_all(p.lst_price,e.company.currency_id,1,product=p)
+                        fiscal.update(simulated_sale_tax=simulated['total_included']-simulated['total_excluded'],simulated_sale_gross=simulated['total_included'],simulated_sale_rate=default.amount)
+                out.append(dict(**fiscal,reserved=reserved.get(p.id,0),available=p.with_context(location=loc.id).free_qty-reserved.get(p.id,0),id=p.id,name=p.name,sku=p.default_code or '',bar=p.barcode or '',brand=p.auris_brand or 'SIN MARCA',supplier=sup.partner_id.name or 'SIN PROVEEDOR',family=', '.join(p.pos_categ_ids.mapped('name')) or p.categ_id.name,stock=p.with_context(location=loc.id).qty_available,minimum=m.product_min_qty if m else None,price=p.lst_price,cost=p.standard_price if admin else None,created=str(p.create_date),active=p.active,unit=p.uom_id.with_context(lang='es_CL').name,last=(move.reference or '')+' '+str(move.date) if move else '—'))
             return out
         if op in ('pay','cancel'):
             check(cash,'Requiere responsable de caja')
@@ -490,7 +503,8 @@ class Ticket(models.Model):
             cost=val(cost,'costo neto',0.000001)
             def iva(x,typ):
                 default=e.company.account_purchase_tax_id if typ=='purchase' else e.company.account_sale_tax_id
-                tx=default if not x else e['account.tax'].search([('company_id','=',e.company.id),('type_tax_use','=',typ),('amount_type','=','percent'),('amount','=',val(x,'IVA',0,100))],limit=2)
+                rate=val(x,'IVA',0,100) if x else None
+                tx=default if not x or (default and default.amount_type=='percent' and not default.price_include and default.amount==rate) else e['account.tax'].search([('company_id','=',e.company.id),('type_tax_use','=',typ),('amount_type','=','percent'),('price_include','=',False),('amount','=',rate)],limit=2)
                 if len(tx)!=1 or tx.amount_type!='percent' or tx.price_include:
                     err.append('Configure IVA único sobre neto: '+typ)
                     return False,0
@@ -515,7 +529,7 @@ class Ticket(models.Model):
                         found=[r for r in rules if r['type']==typ and (typ=='general' or r['value']==values[typ])]
                         if found:
                             margin=str(found[0]['margin']);break
-                margin=val(margin,'margen sobre costo',0,10000)
+                margin=val(margin,'recargo sobre costo',0,10000)
                 net=cost*(1+margin/100)
                 expected=[gross,net,net*(1+srate/100)]
             for x,v in zip(r[-len(expected):],expected):

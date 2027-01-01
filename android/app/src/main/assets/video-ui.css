@@ -56,3 +56,14 @@ nav{z-index:5;background:#075795}nav button:first-child{background:transparent}n
 .admin-fold .quick-actions>*:hover{background:#d3e6f8}
 @media(max-width:1023px){.desktop-nav:has(.management:not([hidden])){display:block;position:static;width:auto;background:transparent;padding:0}.desktop-nav:has(.management)>:not(.management){display:none!important}.management:has(.admin-fold){margin-left:12px;max-width:350px}}
 @media(min-width:1024px){.desktop-nav .management:has(.admin-fold){margin:6px 0;width:100%;max-width:none}.desktop-nav .admin-fold>summary{background:#ff8700}.desktop-nav .admin-fold .quick-actions>*{color:#fff;background:#1267a5}.desktop-nav .admin-fold .quick-actions>*:hover{background:#ff8700}}
+
+/* Ficha compacta de SKU: conserva la tarjeta azul y las acciones del catálogo. */
+.fiscal-card{margin-top:10px;padding:12px;background:#f4f8fd;border:1px solid #dbe7f3;border-radius:12px}
+.fiscal-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid #dbe7f3;color:#075795;font-weight:700}
+.fiscal-heading strong{font-size:21px}
+.fiscal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:8px}
+.fiscal-grid>div{display:flex;flex-direction:column;gap:3px;padding:7px 9px;border-radius:8px;background:#fff;min-width:0}
+.fiscal-grid span{font-size:12px;color:#526579}
+.fiscal-grid b{color:#173a5d;font-size:14px;overflow-wrap:anywhere}
+.fiscal-admin{border-top:1px solid #dbe7f3;margin-top:8px}
+.fiscal-warning{color:#854000;background:#fff0dc;border-radius:8px;padding:9px;font-size:12px}
