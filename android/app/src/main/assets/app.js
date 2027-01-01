@@ -47,7 +47,7 @@ function project(){
    if(['receipt','receipt_new'].includes(r.d.kind))for(let x of r.preview||[]){let p=map.get(x.product)||[...map.values()].find(p=>p.sku===x.sku);if(p){p.stock+=x.qty;p.available+=x.qty}}
    if(r.d.kind==='pay'||r.d.kind==='cancel'){
     let t=ticketByKey(a.ticket,false)
-    if(t)for(let i of t.items){let p=map.get(i.id)||[...map.values()].find(p=>p.sku===i.sku);if(p){if(r.d.kind==='pay')p.stock-=i.qty;else p.available+=i.qty}}
+    if(t)for(let i of t.items){let p=map.get(i.id)||[...map.values()].find(p=>p.sku===i.sku);if(p){if(r.d.kind==='pay'){if(!r.error)p.stock-=i.qty}else p.available+=i.qty}}
    }
   }
  }
@@ -57,7 +57,7 @@ const products=()=>project().filter(p=>p.active!==false)
 function ticketList(includeOps=true){
  let m=new Map((db.tickets||[]).map(t=>[t.key,{key:t.key,ref:t.number,date:t.original||t.date,by:t.by,status:t.status,items:t.data?.lines||[],total:t.data?.total||0,net:t.data?.net||0,method:t.data?.method,verification:t.data?.payment_verification,delivery:t.data?.delivery,deliveryLines:t.data?.delivery_lines||{},paymentDate:t.payment_date||t.data?.payment_original,remote:true,expiry:t.expiry}]))
  for(let r of db.rows){if(m.has(r.d.key)&&!live(r))continue;let items=r.d.items.map(i=>({...i,total:i.line_total??clp(i.gross*i.qty),net:i.line_net??clp((i.net??i.gross)*i.qty)}));m.set(r.d.key,{key:r.d.key,ref:r.ref,date:r.d.created,by:db.name,status:r.d.paid?'Pagado local':'Pendiente de pago',paymentDate:r.d.paid?r.d.created:null,items,total:r.sum,net:items.reduce((a,i)=>a+i.net,0),error:r.error,local:!r.ref,method:r.d.paid?'Efectivo':null})}
- if(includeOps)for(let r of db.ops.filter(live)){let t=m.get(r.d.data.ticket);if(t&&r.d.kind==='pay'){t.status='Pago por sincronizar';t.paymentDate=r.d.created;t.error=r.error;t.verification=r.d.data.verification;t.method=r.d.data.parts.map(p=>{let m=db.methods.find(m=>m.id===p.method);return m?.bank&&t.verification?.channel==='transfer'?'Transferencia bancaria':m?.name||'Pago'}).join(' + ')}if(t&&r.d.kind==='deliver')t.delivery={by:db.name,date:r.d.created,local:true};if(t&&r.d.kind==='deliver_partial'){t.deliveryLines={...(t.deliveryLines||{})};for(let i of r.d.data.lines)t.deliveryLines[i.id]=(t.deliveryLines[i.id]||0)+i.qty;if(t.items.every(i=>(t.deliveryLines[i.id]||0)>=i.qty))t.delivery={by:db.name,date:r.d.created,local:true};if(r.error)t.error=r.error;}if(t&&r.d.kind==='cancel'){t.status='Anulación por sincronizar';t.error=r.error}}
+ if(includeOps)for(let r of db.ops.filter(live)){let t=m.get(r.d.data.ticket);if(t&&r.d.kind==='pay'){t.status=r.error?'Pago pendiente de revisión':'Pago por sincronizar';t.paymentDate=r.d.created;t.error=r.error;t.verification=r.d.data.verification;t.method=r.d.data.parts.map(p=>{let m=db.methods.find(m=>m.id===p.method);return m?.bank&&t.verification?.channel==='transfer'?'Transferencia bancaria':m?.name||'Pago'}).join(' + ')}if(t&&r.d.kind==='deliver')t.delivery={by:db.name,date:r.d.created,local:true};if(t&&r.d.kind==='deliver_partial'){t.deliveryLines={...(t.deliveryLines||{})};for(let i of r.d.data.lines)t.deliveryLines[i.id]=(t.deliveryLines[i.id]||0)+i.qty;if(t.items.every(i=>(t.deliveryLines[i.id]||0)>=i.qty))t.delivery={by:db.name,date:r.d.created,local:true};if(r.error)t.error=r.error;}if(t&&r.d.kind==='cancel'){t.status='Anulación por sincronizar';t.error=r.error}}
  return [...m.values()].sort((a,b)=>String(b.date).localeCompare(String(a.date)))
 }
 const ticketByKey=(key,ops=true)=>ticketList(ops).find(t=>t.key===key||t.ref===key)
@@ -108,7 +108,7 @@ async function sync(){
   all().forEach(r=>delete r.dirty)
   Object.assign(db,c,{lastEpoch:Date.now(),last:new Date().toLocaleString('es-CL'),loggedOut:false})
   save();msg=pending().length?'Revisar '+pending().length+' pendientes':'Conectado'
-  Caja.version();return true
+  Caja.version();if(page==='receipt'&&window.currentTicket&&ticketByKey(window.currentTicket))receipt(window.currentTicket);return true
  }catch(e){msg=e.message==='Sesión vencida'||!db.uid?'Inicia sesión en Odoo':'Modo offline';return false}
  finally{busy=false;draw()}
 }
@@ -175,12 +175,12 @@ async function issue(){
 function receipt(key){
  if(!access())return
  let t=ticketByKey(key);if(!t)return AurisUI.notice('Voucher no encontrado')
- show('Comprobante','<div id="slip"><h3>AURIS SPA · Ferretería Buin</h3><h4>'+esc(t.status.toUpperCase())+'</h4><p>'+esc(t.ref||'VOUCHER LOCAL')+'</p><small>'+esc(t.key)+'</small><p>'+esc(format(t.date))+' · '+esc(t.by)+'</p>'+t.items.map(i=>'<p>'+esc(i.sku)+' · '+esc(i.name)+'<br>'+i.qty+' × '+money(i.gross??(i.total/i.qty))+' = '+money(i.total??i.line_total??i.gross*i.qty)+'</p>').join('')+'<p>Neto '+money(t.net)+' · IVA '+money(t.total-t.net)+'</p><h2>'+money(t.total)+'</h2><p>'+esc(t.method||'')+'</p>'+(t.verification?.reference?'<p>Referencia bancaria: '+esc(t.verification.reference)+'</p>':'')+'<p>'+esc(t.delivery?'Entrega '+(t.delivery.local?'por sincronizar':'confirmada')+' · '+t.delivery.by:'Entrega pendiente')+'</p><div id="qr"></div><p>Documento interno, sin validez tributaria.</p></div>'+
+ show('Comprobante','<div id="slip"><h3>AURIS SPA · Ferretería Buin</h3><h4>'+esc(t.status.toUpperCase())+'</h4><p>'+esc(t.ref||'VOUCHER LOCAL')+'</p><small>'+esc(t.key)+'</small><p>'+esc(format(t.date))+' · '+esc(t.by)+'</p>'+t.items.map(i=>'<p>'+esc(i.sku)+' · '+esc(i.name)+'<br>'+i.qty+' × '+money(i.gross??(i.total/i.qty))+' = '+money(i.total??i.line_total??i.gross*i.qty)+'</p>').join('')+'<p>Neto '+money(t.net)+' · IVA '+money(t.total-t.net)+'</p><h2>'+money(t.total)+'</h2><p>'+esc(t.method||'')+'</p>'+(t.verification?.reference?'<p>Referencia bancaria: '+esc(t.verification.reference)+'</p>':'')+(t.verification?.by?'<p>Confirmado por: '+esc(t.verification.by)+' · '+esc(t.verification.date||'')+'</p>':'')+'<p>'+esc(t.delivery?'Entrega '+(t.delivery.local?'por sincronizar':'confirmada')+' · '+t.delivery.by:'Entrega pendiente')+'</p><div id="qr"></div><p>Documento interno, sin validez tributaria.</p></div>'+
  btn('Imprimir / PDF','Caja.print()', 'print')+btn('Compartir','shareReceipt()','print')+btn('Impresora térmica','thermalReceipt()','print')+(db.cash&&t.status==='Pendiente de pago'?btn('Confirmar pago','payForm()', 'orange')+btn('Anular voucher','cancelTicket()'):'')+(db.cash&&['Pagado','Pagado local','Pago por sincronizar'].includes(t.status)&&!t.delivery?btn('Confirmar entrega','confirmDelivery()'):'')+btn('Configuración impresoras','printerForm()'),'receipt')
  window.currentTicket=t.key
  try{let w=new ZXing.BrowserQRCodeSvgWriter();$('qr').appendChild(w.write(t.key,145,145))}catch(e){}
 }
-function receiptText(t){return 'AURIS SPA - Ferreteria Buin\n'+t.status+'\n'+(t.ref||'LOCAL')+'\n'+t.key+'\n'+format(t.date)+' - '+t.by+'\n'+t.items.map(i=>i.qty+' x '+i.sku+' '+i.name+' '+money(i.total??i.line_total??i.gross*i.qty)).join('\n')+'\nNeto '+money(t.net)+' IVA '+money(t.total-t.net)+'\nTOTAL '+money(t.total)+'\n'+(t.method||'')+'\nDocumento interno, sin validez tributaria.'}
+function receiptText(t){return 'AURIS SPA - Ferreteria Buin\n'+t.status+'\n'+(t.ref||'LOCAL')+'\n'+t.key+'\n'+format(t.date)+' - '+t.by+'\n'+t.items.map(i=>i.qty+' x '+i.sku+' '+i.name+' '+money(i.total??i.line_total??i.gross*i.qty)).join('\n')+'\nNeto '+money(t.net)+' IVA '+money(t.total-t.net)+'\nTOTAL '+money(t.total)+'\n'+(t.method||'')+(t.verification?.reference?'\nReferencia bancaria: '+t.verification.reference:'')+'\nDocumento interno, sin validez tributaria.'}
 function shareReceipt(){let t=ticketByKey(window.currentTicket);if(t)Caja.share(receiptText(t))}
 function payForm(){
  if(!access('cash'))return

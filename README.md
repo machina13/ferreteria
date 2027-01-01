@@ -51,3 +51,9 @@ La prueba usa un servidor simulado y datos ficticios. Los scripts Odoo deben eje
 Este repositorio no incluye contraseñas, claves de firma, certificados privados, bases de datos del comercio ni URLs/IPs de despliegue personales. La APK de producción se distribuye por separado y conserva su firma original. Los builds de desarrollo generados aquí no reemplazan una APK de producción con otra clave.
 
 El módulo Odoo declara LGPL-3. Los componentes de terceros conservan sus avisos; no se ha añadido una licencia general nueva para el código propio de Android/portal.
+
+### QA 0.6.7
+- Reposición manual: stock físico al momento de inicializar = objetivo 100%, mínimo 20% redondeado hacia arriba según unidad. No disminuye con las ventas. Comprar la diferencia y validar recepción.
+- Pago: voucher pendiente reserva disponibilidad por 15 minutos, no mueve stock físico. La caja confirma el pago recibido; transferencia requiere referencia única, se registra en el diario Banco existente. No se consulta el banco automáticamente. Entrega no vuelve a descontar.
+- Ejecutar `qa/payment067.py` mediante Odoo shell en laboratorio (revierte ventas, compras y ajustes de prueba), y `node qa/offline-manual.cjs` para pruebas de persistencia y sincronización.
+- Actualizar todos los clientes a 0.6.7 antes de confirmar nuevos pagos; los pagos antiguos en cola sin confirmación estructurada requieren revisión.

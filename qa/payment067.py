@@ -2,6 +2,7 @@
 import uuid
 from datetime import datetime,timezone
 from odoo.exceptions import UserError
+from odoo import Command
 from odoo.addons.auris.replenish067 import migrate,levels
 T=env['auris.ticket'];P=env['product.product'];cfg=env['pos.config'].browse(1)
 loc=cfg.picking_type_id.default_location_src_id
@@ -74,8 +75,16 @@ try:
     T.operate('pay',pay(v3,cash,'cash'))
     low=get(p['id']);assert low['stock']==low['minimum'] and low['target']==p['target'] and low['reorder_qty']==p['target']-low['stock']
     print('PASS threshold',low['sku'],low['stock'],low['minimum'],low['target'],low['reorder_qty'])
-    # Stock receipt simulated with traced adjustment; target stays fixed.
-    T.operate('adjust',dict(key=str(uuid.uuid4()),id=p['id'],count=low['target'],before=low['stock'],reason='QA reposición'))
+    # Real purchase order and receipt; purchasing alone does not change stock.
+    prod=P.browse(p['id'])
+    po=env['purchase.order'].create(dict(partner_id=prod.seller_ids[0].partner_id.id,order_line=[Command.create(dict(product_id=prod.id,product_qty=low['reorder_qty'],price_unit=prod.standard_price))]))
+    po.button_confirm()
+    assert get(p['id'])['stock']==low['stock']
+    pick=po.picking_ids.filtered(lambda r:r.state not in ('done','cancel'))[:1];pick.action_assign()
+    for move in pick.move_ids:
+        move.quantity=move.product_uom_qty;move.picked=True
+    pick.button_validate()
+    assert pick.state=='done'
     filled=get(p['id']);assert filled['stock']==p['target'] and filled['reorder_qty']==0
     print('PASS restored 100%')
 finally:

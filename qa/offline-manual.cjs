@@ -76,6 +76,19 @@ async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(
  put('network',true);js("listeners.online()");await wait("!busy&&pending().length===0&&msg==='Conectado'");
  assert(js("project()[0].stock===3&&calls.filter(c=>c[0]==='mobile_sale').length===1&&calls.filter(c=>c[0]==='mobile_apply').length===2"));
  console.log("PASS: automatic offline without WiFi/mobile data, sale after restart without PIN, no RPC until network returns");
+ // Transfer confirmation requires a reference and does not move stock before confirmation.
+ put('network',false);let bankdb=get('db',{});bankdb.methods.push({id:2,name:'Banco',bank:true,cash:false});put('db',bankdb);load();
+ await js("shop();add(1,1);issue()");assert(js("project()[0].stock===3&&pending().length===1&&ticketByKey(currentTicket).status==='Pendiente de pago'"));
+ await js("payForm();$('m1').value=0;$('m2').value=7990;$('payChannel067').value='transfer';$('payRef067').value='';payCommit()");
+ assert(js("project()[0].stock===3&&pending().length===1"));
+ await js("$('payRef067').value='QA-OFFLINE-067';window.accept=false;payCommit()");
+ assert(js("project()[0].stock===3&&pending().length===1"));
+ await js("window.accept=true;payCommit()");
+ assert(js("project()[0].stock===2&&pending().length===2&&ticketByKey(currentTicket).verification.reference==='QA-OFFLINE-067'&&$('content').innerHTML.includes('QA-OFFLINE-067')"));
+ load();assert(js("project()[0].stock===2&&pending().length===2&&calls.length===0"));
+ put('network',true);js("listeners.online()");await wait("!busy&&pending().length===0&&msg==='Conectado'");
+ assert(js("project()[0].stock===2&&calls.filter(c=>c[0]==='mobile_apply'&&c[1].kind==='pay'&&c[1].data.verification.reference==='QA-OFFLINE-067').length===1"));
+ console.log("PASS: transfer offline, mandatory reference and manual confirmation, voucher, persisted queue and one stock decrement");
  put("network",false);let expired=get("db",{});expired.lastEpoch=Date.now()-8*86400000;put("db",expired);load();assert(js("!unlocked&&!access()&&calls.length===0"));console.log("PASS: expired authorization rejected without network");
  process.exit(0)
 })().catch(e=>{console.error(e);process.exit(1)})
