@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
       if(!selected.equals(mode)||"offline".equals(mode))throw new IOException("Offline manual");
       JSONObject input=new JSONObject(data);
       String op=input.getJSONObject("params").getJSONArray("args").getString(0);
-      if(!java.util.Arrays.asList("mobile_catalog","mobile_sale","mobile_snapshot","mobile_apply","return_candidates","return_history","supplier_return").contains(op))throw new IOException("Operación no permitida");
+      if(!java.util.Arrays.asList("mobile_catalog","mobile_sale","mobile_snapshot","mobile_apply","return_candidates","return_history","supplier_return","workbook_import").contains(op))throw new IOException("Operación no permitida");
       String origin=connection.resolve(selected,"mobile_catalog".equals(op)||"mobile_snapshot".equals(op));
       if(!selected.equals(mode)||"offline".equals(mode))throw new IOException("Offline manual");
       String endpoint=origin+Connection.RPC;

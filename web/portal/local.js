@@ -102,6 +102,8 @@ async function run(k){
  $('hits').innerHTML=a.length?'<p>'+a.length+' ventas · '+money(a.reduce((s,x)=>s+x.amount_total,0))+'</p>'+a.map(o=>'<button class="row" data-order="'+o.id+'">'+esc(o.pos_reference)+' · '+fmt(o.date_order)+' · '+money(o.amount_total)+'</button>').join(''):'NO HAY REPORTES DISPONIBLES PARA LOS FILTROS SELECCIONADOS'}
  $('from').oninput=$('to').oninput=filter;filter()
  $('csv').onclick=()=>save(new Blob(['\ufeffOperación;Fecha;Neto;IVA;Total\n'+a.map(o=>[o.id,fmt(o.date_order),o.amount_total-o.amount_tax,o.amount_tax,o.amount_total].join(';')).join('\n')]),'ventas.csv');return}
+ if(op==='productos'){return workbookMenu064()}
+ if(op==='productoslegacy'){return legacyWorkbook064()}
  if(['productos','compras'].includes(op)){
  display('Carga masiva de '+op,'<button id="tpl" class="row">Descargar plantilla Excel</button><p>IVA y margen en porcentaje. Fecha AAAA-MM-DD. Usa valores sin fórmulas. Cierra para cancelar.</p><input id="file" type="file" accept=".csv,.xlsx"><button class="print" data-a="validate:'+op+'">Validar</button><div id="preview"></div>')
  $('tpl').onclick=async()=>save(new Blob([Uint8Array.from(atob(await call('batch',[op])),x=>x.charCodeAt(0))]),op+'.xlsx')
@@ -166,4 +168,23 @@ async function operation(op,id){
  if(!(n>0&&n<t.data.total&&Number.isInteger(n)))return
  if(!await AurisUI.confirm(a.name+' '+money(n)+' + '+b.name+' '+money(t.data.total-n)+' ¿Pago recibido?'))return
  let r=await api('pay',{id,parts:[{method:a.id,amount:n},{method:b.id,amount:t.data.total-n}]});await sync();receipt(r)}
+}
+
+function legacyWorkbook064(){
+ display('Carga masiva · formato anterior','<button id="tpl" class="row">Descargar plantilla anterior</button><input id="file" type="file" accept=".csv,.xlsx"><button class="print" data-a="validate:productos">Validar</button><div id="preview"></div>');
+ $('tpl').onclick=async()=>save(new Blob([Uint8Array.from(atob(await call('batch',['productos'])),x=>x.charCodeAt(0))]),'productos.xlsx');$('file').onchange=()=>{$('preview').innerHTML=''};
+}
+function workbookMenu064(){
+ if(!meta.admin)return AurisUI.notice('Solo administrador');
+ display('Carga masiva · Excel AURIS','<button id="workbookDownload" class="print">Descargar plantilla Excel AURIS</button><p>SKU → categoría → proveedor → general. Importa productos nuevos con stock inicial. No reproduce Entradas ni Salidas.</p><input id="workbookFile" type="file" accept=".xlsx"><button id="workbookValidate" class="print">Validar libro</button><button data-a="productoslegacy" class="row">Formato anterior / CSV</button><div id="workbookPreview"></div>');
+ const out=$('workbookPreview'),file=$('workbookFile'),validate=$('workbookValidate');
+ $('workbookDownload').onclick=async()=>{try{const r=await api('workbook_import',{template:true});save(new Blob([Uint8Array.from(atob(r.raw),x=>x.charCodeAt(0))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Plantilla_AURIS_Ferreteria.xlsx')}catch(e){AurisUI.notice(e.message)}};
+ file.onchange=()=>{out.innerHTML=''};
+ validate.onclick=async()=>{const f=file.files[0];if(!f)return;if(f.size>6000000)return AurisUI.notice('Archivo demasiado grande');validate.disabled=true;out.textContent='Validando…';
+ try{const raw=await new Promise((resolve,reject)=>{let reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(f)});
+ const r=await api('workbook_import',{raw});if(!out.isConnected||file.files[0]!==f)return;
+ out.innerHTML='<p>'+r.count+' productos válidos · '+r.errors.length+' errores · General '+r.general+'% · IVA '+r.iva+'%</p>'+(r.warnings||[]).map(x=>'<p class="muted">'+esc(x)+'</p>').join('')+r.errors.map(x=>'<p class="error">'+esc(x.sheet+' · fila '+x.row+' · '+x.sku+' · '+x.error)+'</p>').join('')+r.rows.map(x=>'<div class="row"><span>'+esc(x.sku+' · '+x.name)+'<small>'+esc(x.source)+' '+x.margin+'% · Neto '+money(x.net)+' · IVA '+money(x.iva)+' · Stock '+x.n+' · Mínimo '+x.minimum+'</small></span><b>'+money(x.total)+'</b></div>').join('')+(!r.errors.length&&r.count?'<button id="workbookCommit" class="print">Confirmar importación</button>':'');
+ const commit=$('workbookCommit'),key=crypto.randomUUID();if(commit)commit.onclick=async()=>{if(!await AurisUI.confirm('¿Registrar '+r.count+' productos nuevos y reglas de margen?'))return;commit.disabled=true;try{const result=await api('workbook_import',{raw,digest:r.digest,key,commit:true});await sync();display('Importación registrada','<p>'+esc(result.number)+' · '+result.count+' productos nuevos confirmados.</p>')}catch(e){AurisUI.notice(e.message);commit.disabled=false}};
+ }catch(e){out.textContent=e.message||'Error de validación'}finally{validate.disabled=false}
+ };
 }

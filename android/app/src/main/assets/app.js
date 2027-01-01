@@ -8,7 +8,7 @@ sales:'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
 help:'M6 8a6 6 0 1 1 9 5q-3 1-3 4m0 4v.2',
 home:'M3 10l9-8 9 8v12H3z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',menu:'M2 5h20M2 12h20M2 19h20'}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(e.dataset.icon==='help'?3.6:1.9)+'"><path d="'+icons[e.dataset.icon]+'"/></svg>')
-const VERSION='0.6.3',MAX_DAYS=7
+const VERSION='0.6.4',MAX_DAYS=7
 const manualOffline=()=>Caja.mode()==='offline'
 const networkAvailable=()=>{try{return typeof Caja.hasNetwork!=='function'||Caja.hasNetwork()}catch{return true}}
 let unlockPending=null;const unlockLocal=()=>unlockPending||(unlockPending=pin(false).finally(()=>{unlockPending=null;draw()}))
@@ -297,12 +297,13 @@ async function productCommit(id){
 function batchForm(mode){
  if(!access('admin'))return
  fileContext=mode
+ if(mode==='productos')return workbookMenu064()
  show('Carga masiva de '+mode,btn('Descargar plantilla Excel',"downloadTemplate('"+mode+"')")+btn('Importar Excel o CSV','Caja.pick()')+btn('Ingresar CSV manual','manualBatch()')+'<p>Los datos se validan sobre el catálogo local y nuevamente en Odoo. Hasta 5000 filas.</p>')
 }
 function downloadTemplate(mode){Caja.export(mode+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',Caja.template(mode))}
 function manualBatch(){show('CSV de '+fileContext,'<textarea id="csv" rows="9">'+esc(csv([columns(fileContext)]))+'</textarea>'+btn('Validar CSV','manualPreview()'))}
 function manualPreview(){try{batchPreview(fileContext,parseCSV(val('csv')))}catch(e){AurisUI.notice(e.message)}}
-window.fileReply=raw=>{try{if(fileContext==='review'){let data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw),c=>c.charCodeAt(0))));window.reviewRows=data.filter(r=>r.d&&!r.d.kind&&Array.isArray(r.d.items));reviewForm()}else batchPreview(fileContext,parseFile(raw))}catch(e){AurisUI.notice(e.message)}}
+window.fileReply=raw=>{try{if(fileContext==='workbook')return workbookPreview064(raw);if(fileContext==='review'){let data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw),c=>c.charCodeAt(0))));window.reviewRows=data.filter(r=>r.d&&!r.d.kind&&Array.isArray(r.d.items));reviewForm()}else batchPreview(fileContext,parseFile(raw))}catch(e){AurisUI.notice(e.message)}}
 function batchPreview(mode,rows){
  let hdr=columns(mode),buy=mode==='compras',ps=project()
  if(!rows.length||hdr.some((h,i)=>rows[0][i]!==h)||rows.length<2||rows.length>5001)return AurisUI.notice('Use la plantilla exacta. Máximo 5000 filas.')
@@ -479,3 +480,31 @@ function reviewSale(i){
  show('Autorizar precio original','<p>'+esc(r.d.key)+'</p>'+r.d.items.map(p=>'<p>'+esc(p.name)+' · '+p.qty+' × '+money(p.gross)+'</p>').join('')+field('reviewReason','Motivo de autorización')+btn('Autorizar y sincronizar','reviewCommit('+i+')','orange'))
 }
 async function reviewCommit(i){let r=window.reviewChoices[i],reason=val('reviewReason').trim();if(!reason||!await AurisUI.confirm('¿Autorizar precio original y verificar existencias en Odoo?'))return;if(queue('review_sale',{sale:r.d,reason}))pendingList()}
+
+let workbookDraft064=null;
+function workbookMenu064(){
+ if(!access('admin'))return;
+ fileContext='workbook';workbookDraft064=null;
+ show('Carga masiva · Excel AURIS', '<p>Libro de seis hojas. Prioridad: SKU → categoría → proveedor → general. Se importan productos nuevos con stock inicial; no se reproducen Entradas ni Salidas. Requiere conexión.</p>'+btn('Descargar plantilla Excel AURIS','workbookDownload064()','orange')+btn('Seleccionar libro .xlsx','Caja.pick()')+btn('Plantilla anterior / CSV','legacyProducts064()'));
+}
+function legacyProducts064(){fileContext='productos';show('Carga masiva · formato anterior',btn('Descargar plantilla anterior',"downloadTemplate('productos')")+btn('Importar Excel o CSV','Caja.pick()')+btn('Ingresar CSV manual','manualBatch()'))}
+async function workbookDownload064(){
+ if(!access('admin'))return;
+ try{const r=await api('workbook_import',{template:true});if(!r?.raw)throw Error(r?.error||'Plantilla no disponible');Caja.export('Plantilla_AURIS_Ferreteria.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',r.raw)}catch(e){AurisUI.notice(e.message)}
+}
+async function workbookPreview064(raw){
+ if(!access('admin'))return;
+ try{show('Validando libro AURIS','<p>Consultando Odoo…</p>');const r=await api('workbook_import',{raw});if(!Array.isArray(r?.rows))throw Error(r?.error||'Respuesta inválida');
+ workbookDraft064={raw,digest:r.digest,key:uuid(),count:r.count,errors:r.errors};
+ show('Vista previa · Excel AURIS','<p>'+r.count+' productos válidos · '+r.errors.length+' errores · General '+r.general+'% · IVA '+r.iva+'%</p>'+(r.warnings||[]).map(x=>'<p class="muted">'+esc(x)+'</p>').join('')+r.errors.map(x=>'<p class="error">'+esc(x.sheet+' · fila '+x.row+' · '+x.sku+' · '+x.error)+'</p>').join('')+r.rows.map(x=>'<div class="cardline"><b>'+esc(x.sku+' · '+x.name)+'</b><small>'+esc(x.source)+' '+x.margin+'% · Neto '+money(x.net)+' · IVA '+money(x.iva)+' · Final '+money(x.total)+' · Stock '+x.n+' · Mínimo '+x.minimum+'</small></div>').join('')+(!r.errors.length&&r.count?btn('Confirmar importación','workbookCommit064()','orange'):'')+btn('Volver','workbookMenu064()'));
+ }catch(e){AurisUI.notice(e.message);workbookMenu064()}
+}
+let workbookBusy064=false;
+async function workbookCommit064(){
+ if(!access('admin')||workbookBusy064||!workbookDraft064||workbookDraft064.errors.length)return;
+ const b=workbookDraft064;workbookBusy064=true;
+ try{if(!await AurisUI.confirm('¿Registrar '+b.count+' productos nuevos y reglas de margen?'))return;
+ const r=await api('workbook_import',{raw:b.raw,commit:true,key:b.key,digest:b.digest});if(!r?.number)throw Error(r?.error||'Importación no confirmada; reintente el mismo lote');
+ workbookDraft064=null;await sync();show('Importación registrada','<p>'+esc(r.number)+' · '+r.count+' productos nuevos confirmados en Odoo.</p>'+btn('Volver','workbookMenu064()'))
+ }catch(e){AurisUI.notice(e.message)}finally{workbookBusy064=false}
+}

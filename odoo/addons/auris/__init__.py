@@ -27,6 +27,11 @@ class Ticket(models.Model):
         check(admin or u.has_group('point_of_sale.group_pos_user'),'Acceso restringido')
         T=self.sudo()
         d=d or {}
+        if op=='workbook_import':
+            check(admin,'Solo administrador')
+            from .workbook_import import template,import_book
+            if d.get('template'):return dict(raw=template())
+            return import_book(e,d.get('raw',''),bool(d.get('commit')),d.get('key',''),d.get('digest',''))
         P=e['product.product']
         cfg=e['pos.config'].browse(1)
         loc=cfg.picking_type_id.default_location_src_id
