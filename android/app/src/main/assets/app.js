@@ -400,7 +400,7 @@ async function logout(){
  if(!await AurisUI.confirm('¿Cerrar la sesión de Odoo y de la caja?'))return
  db.loggedOut=true;unlocked=false;cart={};save();Caja.logout();if($('panel').open)$('panel').close();msg='Sesión cerrada';draw()
 }
-window.updateReply=v=>{if(!manualOffline()&&v&&v!==VERSION&&v.split('.').map(Number).reduce((s,n)=>s*100+n,0)>VERSION.split('.').map(Number).reduce((s,n)=>s*100+n,0))$('update').hidden=false}
+window.updateReply=(v,newer)=>{if(!manualOffline()&&v&&typeof newer==='boolean')$('update').hidden=!newer}
 $('update').onclick=()=>Caja.download()
 $('open').onclick=()=>Caja.online()
 $('logout').onclick=logout
