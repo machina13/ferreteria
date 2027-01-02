@@ -35,9 +35,32 @@ jobs:
           mkdir -p /tmp/escpos-qa
           javac -d /tmp/escpos-qa android/app/src/main/java/cl/ferreteria/pos/EscPos.java qa/EscPosQA.java
           java -cp /tmp/escpos-qa cl.ferreteria.pos.EscPosQA
+      - name: Validate Android server configuration
+        env:
+          AURIS_PUBLIC_URL: ${{ secrets.AURIS_PUBLIC_URL || 'https://qa.invalid/' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          value = os.environ.get("AURIS_PUBLIC_URL", "").strip()
+          u = urlparse(value)
+          if not value or u.scheme != "https" or not u.hostname or u.username or u.password or u.query or u.fragment or u.path not in ("", "/"):
+              raise SystemExit("ERROR: configura el secreto AURIS_PUBLIC_URL con el origen HTTPS real de Odoo/Cloudflare (sin rutas).")
+          if u.hostname in {"example.com", "www.example.com", "odoo.example.com", "qa.invalid"} or u.hostname.endswith(".example.com"):
+              raise SystemExit("ERROR: se bloqueó una URL de ejemplo; no se generará una APK distribuible.")
+          if os.environ.get("GITHUB_EVENT_NAME") != "pull_request" and value == "https://qa.invalid/":
+              raise SystemExit("ERROR: falta el secreto AURIS_PUBLIC_URL. Configúralo en GitHub Actions antes de compilar main.")
+          PY
       - name: Android compile and release lint (unsigned release)
         working-directory: android
-        run: bash gradlew --no-daemon assembleDebug assembleRelease
+        env:
+          AURIS_PUBLIC_URL: ${{ secrets.AURIS_PUBLIC_URL || 'https://qa.invalid/' }}
+        run: |
+          set -euo pipefail
+          bash gradlew --no-daemon assembleDebug assembleRelease \
+            -PaurisPublicUrl="$AURIS_PUBLIC_URL" \
+            -PaurisApkUrl="${AURIS_PUBLIC_URL%/}/Auris.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: auris-debug-${{ github.sha }}
