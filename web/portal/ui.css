@@ -78,3 +78,27 @@ nav svg{width:22px;height:22px;stroke-width:2.1}
   .desktop-nav{display:none}
   nav{display:flex}
 }
+
+
+/* Panel de control lateral: se abre desde la izquierda y sustituye la barra inferior. */
+.dashboard-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dashboard-heading h1{margin:0;font-size:24px}.dashboard-heading p{margin:4px 0;color:#526579;font-size:13px}
+.dashboard-menu-trigger{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:9px 13px;border-radius:12px;background:#075795;color:#fff;box-shadow:0 4px 12px #07579525;white-space:nowrap}
+.dashboard-menu-trigger svg{width:22px;height:22px}
+nav{display:none!important}
+.desktop-nav{display:none!important}
+#panel[hidden]{display:none!important}
+#panel:not([hidden]){display:block;position:fixed;z-index:20;inset:0 auto 0 0;width:min(92vw,520px);max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0 22px 22px 0;overflow-y:auto;overscroll-behavior:contain;box-shadow:12px 0 40px #102b4c35;animation:auris-drawer-in .28s cubic-bezier(.2,.8,.2,1) both}
+#panel:not([hidden])~*{pointer-events:none}
+#panel .bar{position:sticky;top:0;z-index:1;min-height:82px;padding:18px 22px;border-radius:0;background:#075795}
+#panel .bar h2{font-size:clamp(22px,4vw,30px);font-weight:750}
+#panel .bar button{font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;background:#ffffff18;color:white}
+#content{padding:18px 22px 36px}
+#content .row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:58px;padding:16px 0;border-bottom:1px solid #dce7f2;font-size:clamp(15px,2.6vw,19px);font-weight:650;text-align:left}
+#content .row b{color:#075795;font-size:22px}
+#content .row:focus-visible{outline:3px solid #ff9a24;outline-offset:2px}
+@keyframes auris-drawer-in{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+@media(min-width:760px){.dashboard-menu-trigger{font-size:15px}#panel:not([hidden]){width:440px}}
+@media(max-width:420px){.dashboard-heading{align-items:flex-start}.dashboard-menu-trigger{padding:8px 10px;font-size:12px}.dashboard-menu-trigger svg{width:19px;height:19px}}
+@media(prefers-reduced-motion:reduce){#panel:not([hidden]){animation:none}}
+@media print{#panel:not([hidden]){position:static;width:100%;height:auto;box-shadow:none;border-radius:0}}
