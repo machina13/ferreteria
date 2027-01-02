@@ -1,6 +1,6 @@
 # Ferretería — AURIS POS con Odoo Community
 
-Sistema de punto de venta e inventario para una ferretería, con portal web en español y aplicación Android v0.6.8. El servidor central usa Odoo Community 19 y PostgreSQL; la caja móvil trabaja aun cuando el servidor está apagado.
+Sistema de punto de venta e inventario para una ferretería, con portal web en español y aplicación Android v0.6.11. El servidor central usa Odoo Community 19 y PostgreSQL; la caja móvil trabaja aun cuando el servidor está apagado.
 
 ## Funcionalidades
 
@@ -54,8 +54,8 @@ Este repositorio no incluye contraseñas, claves de firma, certificados privados
 
 El módulo Odoo declara LGPL-3. Los componentes de terceros conservan sus avisos; no se ha añadido una licencia general nueva para el código propio de Android/portal.
 
-### QA 0.6.8
-- APK `versionCode=16`, versión `0.6.8`; el manifiesto de producción `web/portal/descargas/version.json` debe generarse con SHA-256 y tamaño reales de la APK firmada. `version.json.example` es solo plantilla y no habilita OTA por sí sola.
+### QA 0.6.11
+- APK `versionCode=17`, versión `0.6.11`; el manifiesto de producción `web/portal/descargas/version.json` debe generarse con SHA-256 y tamaño reales de la APK firmada. `version.json.example` es solo plantilla y no habilita OTA por sí sola.
 - Portal web: cada publicación debe actualizar `meta[name=auris-build]` en `web/portal/index.html`; la página compara ese marcador con el HTML servido y ofrece recarga cuando cambia. Nginx sirve los recursos con `Cache-Control: no-cache`.
 
 ### QA 0.6.7
