@@ -51,7 +51,7 @@ async function aurisNormalizeSkuImage(input){
   }catch(error){
    input.value='';delete input.dataset.aurisImageReady;
    AurisUI.notice('No se pudo procesar esta imagen. Prueba con JPG o PNG. '+(error?.message||''));
-  }finally{if(bitmap)bitmap.close();input.disabled=false;input.removeAttribute('aria-busy')}
+  }finally{if(bitmap)bitmap.close();input.disabled=false;input.removeAttribute('aria-busy');aurisImageJobs.delete(input)}
  })();
  aurisImageJobs.set(input,job);await job;
 }
