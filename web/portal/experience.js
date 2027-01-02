@@ -13,3 +13,34 @@ run=async function(k){if(k==='marginpreview'){if(!meta.admin)return AurisUI.noti
 function networkUI(){document.getElementById('network-indicator').textContent=(navigator.onLine?'Red del dispositivo disponible':'Dispositivo sin red')+' · '+document.getElementById('state').textContent}
 new MutationObserver(networkUI).observe(document.getElementById('state'),{childList:true,characterData:true,subtree:true});window.addEventListener('online',networkUI);window.addEventListener('offline',networkUI);networkUI();
 document.querySelector('.desktop-nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('.desktop-nav button').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page')});document.querySelector('.desktop-nav [data-page=inicio]').setAttribute('aria-current','page');
+
+ 
+// Detecta publicaciones nuevas del portal sin depender de la caché del navegador.
+const aurisBuildMeta=document.querySelector('meta[name="auris-build"]');
+const aurisBuild=aurisBuildMeta?.content||'';
+let updateBanner=null,updateCheckBusy=false;
+async function checkWebBuild(){
+ if(updateCheckBusy||!aurisBuild||!navigator.onLine||document.hidden)return;
+ updateCheckBusy=true;
+ try{
+  const response=await fetch('/odoo/buin?auris-version-check='+Date.now(),{cache:'no-store',credentials:'same-origin',headers:{'Cache-Control':'no-cache'}});
+  if(!response.ok)return;
+  const html=await response.text();
+  const latest=new DOMParser().parseFromString(html,'text/html').querySelector('meta[name="auris-build"]')?.content;
+  if(!latest||latest===aurisBuild||updateBanner)return;
+  updateBanner=document.createElement('aside');
+  updateBanner.setAttribute('role','status');
+  updateBanner.setAttribute('aria-live','polite');
+  updateBanner.style.cssText='position:fixed;z-index:10000;left:12px;right:12px;bottom:16px;max-width:560px;margin:auto;padding:14px 16px;border-radius:12px;background:#075795;color:#fff;box-shadow:0 6px 24px #0003;display:flex;align-items:center;justify-content:space-between;gap:12px;font:600 14px system-ui';
+  const message=document.createElement('span');message.textContent='Hay una actualización web disponible ('+latest+').';
+  const action=document.createElement('button');action.type='button';action.textContent='Actualizar';action.style.cssText='border:0;border-radius:8px;padding:10px 14px;background:#fff;color:#075795;font-weight:700;cursor:pointer';
+  action.addEventListener('click',()=>location.reload());
+  updateBanner.append(message,action);document.body.append(updateBanner);
+ }catch(e){/* Mantener la sesión operativa si la consulta de versión falla. */}
+ finally{updateCheckBusy=false}
+}
+setTimeout(checkWebBuild,2500);
+setInterval(checkWebBuild,60000);
+window.addEventListener('online',checkWebBuild);
+window.addEventListener('focus',checkWebBuild);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkWebBuild()});
