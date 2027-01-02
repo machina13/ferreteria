@@ -47,3 +47,17 @@ nav{display:none!important}
 @media(max-width:420px){.dashboard-heading{align-items:flex-start}.dashboard-menu-trigger{padding:8px 10px;font-size:12px}.dashboard-menu-trigger svg{width:19px;height:19px}}
 @media(prefers-reduced-motion:reduce){#panel:not([hidden]){animation:none}}
 @media print{#panel:not([hidden]){position:static;width:100%;height:auto;box-shadow:none;border-radius:0}}
+
+/* Drawer exclusivo de administración Android */
+header{position:relative}
+.drawer-toggle{position:absolute;left:12px;top:50%;transform:translateY(-50%);z-index:2;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:#ffffff20;color:#fff;font-size:25px;line-height:1}
+header .brand{padding-left:54px}
+.drawer-backdrop{position:fixed;inset:0;z-index:40;background:#071b30a6}
+.management-drawer{position:fixed;z-index:41;inset:0 auto 0 0;width:min(88vw,390px);height:100dvh;overflow-y:auto;background:#fff;color:#10243b;padding:0 16px calc(24px + env(safe-area-inset-bottom));box-shadow:14px 0 42px #071b3050;transform:translateX(-105%);transition:transform .24s ease;overscroll-behavior:contain}
+.management-drawer.open{transform:translateX(0)}
+.drawer-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -16px 16px;padding:20px 16px;background:#075795;color:white;font-size:20px}
+.drawer-head button{width:42px;height:42px;border-radius:10px;background:#ffffff20;color:#fff;font-size:30px}
+.management-drawer .quick-actions{grid-template-columns:1fr;gap:8px}
+.management-drawer .quick-actions button{text-align:left;padding:14px 16px;font-size:15px;min-height:48px}
+body.drawer-open{overflow:hidden}
+@media(prefers-reduced-motion:reduce){.management-drawer{transition:none}}
