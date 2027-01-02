@@ -18,17 +18,17 @@ def csv64(rows):
  b=io.StringIO();csv.writer(b).writerows(rows);return base64.b64encode(b.getvalue().encode()).decode()
 def snapshot(actor=A):return actor.operate('mobile_snapshot')
 def product(sku):return next(p for p in snapshot()['products'] if p['sku']==sku)
-s=snapshot();assert s['admin'] and not snapshot(U)['admin'] and not snapshot(U)['cash']
+s=snapshot();assert s['admin'] and not snapshot(U)['admin'] and snapshot(U)['cash']
 print('roles y catálogo OK')
 p=next(x for x in s['products'] if x['available']>3);sku=p['sku'];before=p['stock']
 d=dict(uid=U.env.uid,key=key(),created=stamp,paid=False,items=[dict(id=p['id'],sku=sku,qty=1,price=p['price'],gross=p['gross'])])
 v=U.operate('mobile_sale',d);assert product(sku)['stock']==before
 assert U.operate('mobile_sale',d)['number']==v['number']
 method=next(m for m in s['methods'] if m['cash'])
-pay=event('pay',dict(ticket=d['key'],parts=[dict(method=method['id'],amount=p['gross'])],verification=dict(confirmed=True,channel='cash')))
-rejected(lambda:apply(dict(pay,uid=U.env.uid,key=key()),U))
-a=apply(pay);assert product(sku)['stock']==before-1
-assert apply(pay)==a and product(sku)['stock']==before-1
+pay=event('pay',dict(ticket=d['key'],parts=[dict(method=method['id'],amount=p['gross'])],verification=dict(confirmed=True,channel='cash')),U)
+rejected(lambda:U.report('ventas'))
+a=apply(pay,U);assert product(sku)['stock']==before-1
+assert apply(pay,U)==a and product(sku)['stock']==before-1
 assert U.operate('mobile_sale',d)['status']=='Pagado'
 delivery=event('deliver',dict(ticket=d['key']))
 received=apply(delivery);assert apply(delivery)==received and received['result']['data']['delivery']['by']

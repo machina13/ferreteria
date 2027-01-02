@@ -42,12 +42,15 @@ try:
     rejected(lambda:T.operate('mobile_apply',event('deliver',{'ticket':T.browse(v['id']).key})))
     assert get(p['id'])['stock']==p['stock']
     seller=env['res.users'].search([('login','=','demo')],limit=1)
-    if seller and not seller.has_group('point_of_sale.group_pos_manager'):
-        rejected(lambda:T.with_user(seller).operate('pay',pay(v,bank,'transfer','QA-067-A')))
-    r=T.operate('pay',pay(v,bank,'transfer','QA-067-A'))
+    assert seller and seller.has_group('point_of_sale.group_pos_manager')
+    operator=T.with_user(seller)
+    snapshot=operator.operate('mobile_snapshot')
+    assert snapshot['cash'] and not snapshot['admin']
+    rejected(lambda:operator.report('ventas'))
+    r=operator.operate('pay',pay(v,bank,'transfer','QA-067-A'))
     assert r['status']=='Pagado' and r['order']
     assert r['data']['payment_verification']['reference']=='QA-067-A'
-    assert r['data']['payment_verification']['confirmed'] and r['data']['payment_verification']['uid']==env.uid
+    assert r['data']['payment_verification']['confirmed'] and r['data']['payment_verification']['uid']==seller.id
     order=env['pos.order'].browse(r['order'])
     assert order.state=='paid' and all(m.state=='done' for m in order.picking_ids)
     assert get(p['id'])['stock']==p['stock']-2

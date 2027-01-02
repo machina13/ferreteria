@@ -69,7 +69,7 @@ function draw(){
  $('offlineToggle').disabled=busy;$('offlineToggle').setAttribute('aria-pressed',String(manual));$('offlineToggle').textContent=manual?'Volver a conexión y sincronizar':'Activar modo offline'
  if(manual)$('update').hidden=true
  $('hello').textContent=db.name&&!db.loggedOut?'Hola, '+db.name:'Activa tu caja'
- $('who').textContent=db.uid&&!db.loggedOut?(db.admin?'Administrador':db.cash?'Caja':'Vendedor')+' · '+(unlocked?'Autorizado':'Bloqueado'):'Entra en Odoo'
+ $('who').textContent=db.uid&&!db.loggedOut?(db.admin?'Administrador':db.cash?'Vendedor–Cajero':'Acceso restringido')+' · '+(unlocked?'Autorizado':'Bloqueado'):'Entra en Odoo'
  $('state').textContent=manual?'Offline manual':!networkAvailable()?'Offline · sin red':msg;$('when').textContent='Última sincronización · '+(db.last||'Sin descargar')
  $('count').textContent=ps.length;$('empty').textContent=pending().length;$('orders').textContent=ps.filter(p=>p.minimum!==null&&p.minimum!==undefined&&p.stock<=p.minimum).length
  let ts=(db.loggedOut||!unlocked?[]:ticketList()).filter(t=>['Pagado','Pagado local','Pago por sincronizar'].includes(t.status));$('total').textContent=money(ts.reduce((s,t)=>s+t.total,0))
@@ -392,7 +392,7 @@ function thermalReceipt(){let t=ticketByKey(window.currentTicket);if(t)sendTherm
 function testPrinter(){if(!savePrinter())return;show('Prueba de impresión','<h3>AURIS SPA</h3><p>Prueba de impresora '+esc(printer.paper)+' mm</p><p>'+esc(format(stamp()))+'</p>');sendThermal('AURIS SPA\nPRUEBA DE IMPRESION\nPapel '+printer.paper+' mm\n'+format(stamp()))}
 function panel(){
  if(!access())return
- show('Panel de control',btn('Buscar','catalog(\'buscar\')')+btn('Mis ventas','historyList()')+btn('Gestión comercial y caja','Caja.online()')+btn('Estado del sistema',"show('Estado del sistema','<p>'+esc(msg)+'</p><p>Conexión: '+esc(Caja.mode())+'</p><p>Operaciones pendientes: '+pending().length+'</p>')")+btn('Consultar vouchers',"historyList('all')")+btn('Inventario','inventory()')+btn('Productos registrados',"catalog('buscar',true)")+btn('Ventas y reportes','reports()')+btn('Operaciones pendientes','pendingList()')+btn('Configuración de impresoras','printerForm()')+btn('Ayuda',"show('Ayuda','<p>Consulta ventas, inventario y operaciones desde el panel de control.</p>')")+btn('Pruebas y plantillas Excel','workbookMenu064()'))
+ show('Panel de control',btn('Buscar','catalog(\'buscar\')')+btn('Mis ventas','historyList()')+btn('Gestión comercial y caja','Caja.online()')+btn('Estado del sistema',"show('Estado del sistema','<p>'+esc(msg)+'</p><p>Conexión: '+esc(Caja.mode())+'</p><p>Operaciones pendientes: '+pending().length+'</p>')")+btn('Consultar vouchers',"historyList('all')")+btn('Inventario','inventory()')+btn('Productos registrados',"catalog('buscar',true)")+btn('Ventas y reportes','reports()')+btn('Operaciones pendientes','pendingList()')+btn('Configuración de impresoras','printerForm()')+btn('Ayuda',"show('Ayuda','<p>Consulta ventas, inventario y operaciones desde el panel de control.</p>')")+btn('Pruebas y plantillas Excel','workbookMenu064()')+(db.admin?btn('Usuarios y perfiles','users060()'):''))
 }
 async function logout(){
  if(busy)return

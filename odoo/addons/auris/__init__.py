@@ -34,7 +34,7 @@ class Ticket(models.Model):
         u=e.user
         admin=u.has_group('base.group_system')
         cash=admin or u.has_group('point_of_sale.group_pos_manager')
-        check(admin or u.has_group('point_of_sale.group_pos_user'),'Acceso restringido')
+        check(cash,'Acceso restringido: se requiere el perfil Vendedor–Cajero o Administrador')
         T=self.sudo()
         d=d or {}
         if op=='workbook_import':
@@ -639,10 +639,3 @@ class Ticket(models.Model):
                 row(l.product_id,l.order_id.date_order,l.order_id.pos_reference,l.qty,l.price_subtotal,l.price_subtotal_incl,cost=l.total_cost if l.is_total_cost_computed else None)
         return out
 
-class Pos(models.Model):
-    _inherit='pos.order'
-    @api.model_create_multi
-    def create(self,vals_list):
-        if self.env.user.login=='demo' and not self.env.su:
-            raise UserError('Genere el voucher desde AURIS. Solo caja puede confirmar el pago.')
-        return super().create(vals_list)

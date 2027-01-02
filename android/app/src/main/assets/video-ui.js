@@ -57,7 +57,7 @@ returns060=async function(){
  }catch(e){AurisUI.notice(e.message||'Odoo no disponible')}
 };
 function clearPhotos060(){returnPhotos060=[];if($('retPhotoCount'))$('retPhotoCount').textContent='0 / 3 fotografías seleccionadas'}
-users060=function(){if(!access('admin'))return;show('Usuarios y permisos','<p>Creación, búsqueda, roles y contraseñas gestionados por Odoo. Se requiere conexión.</p>'+btn('Abrir usuarios de Odoo',"Caja.openAdmin('users')",'orange'))};
+users060=function(){if(!access('admin'))return;show('Usuarios y permisos','<p>Crea o edita usuarios en Odoo. Vendedor–Cajero: usuario interno y Punto de venta: Administrador. Administrador de AURIS: rol Administrador del sistema. No asignes otros privilegios administrativos al operador. Se requiere conexión.</p>'+btn('Abrir usuarios de Odoo',"Caja.openAdmin('users')",'orange'))};
 
 /* Lectura de SKU desde el catálogo, sin modificar el carrito. */
 const catalogCamera060=catalog;
