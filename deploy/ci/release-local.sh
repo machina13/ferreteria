@@ -98,7 +98,7 @@ g=pathlib.Path(sys.argv[3]).read_text()
 sc=int(re.search(r"aurisVersionCode'\)\.orElse\('([0-9]+)'",g)[1])
 sv=re.search(r"aurisVersionName'\)\.orElse\('([0-9.]+)'",g)[1]
 nv=max((a,b,d+1),tuple(map(int,sv.split('.'))))
-print(max(c+1,sc),'.'.join(map(str,nv)))
+print(max(c+1,sc,20),'.'.join(map(str,nv)))
 PY
 )
   cp -a "$s/source/android/." "$s/build/"
@@ -140,6 +140,20 @@ PY
   # Do not keep a large build cache or a database snapshot in release history.
   rm -rf "$s/cache" "$s/build" "$s/live-module" "$s/git"
   touch "$s/ready"
+}
+qa_device(){
+  local s=$1 adb="${ANDROID_TOOLS}/emulatorqa/platform-tools/adb" serial="${AURIS_QA_SERIAL:-192.168.1.40:5555}" expected actual
+  "$adb" connect "$serial" >/dev/null || return 1
+  [[ $("$adb" -s "$serial" get-state 2>/dev/null) == device ]] || return 1
+  expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["versionCode"])' "$s/signed/version.json")
+  "$adb" -s "$serial" install -r "$s/signed/Auris.apk" | grep -Fx Success || return 1
+  actual=$("$adb" -s "$serial" shell dumpsys package cl.ferreteria.pos | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)
+  [[ $actual == "$expected" ]] || return 1
+  "$adb" -s "$serial" shell am force-stop cl.ferreteria.pos || return 1
+  "$adb" -s "$serial" shell am start -W -n cl.ferreteria.pos/.MainActivity | grep -F 'Status: ok' || return 1
+  sleep 5
+  "$adb" -s "$serial" shell pidof cl.ferreteria.pos | grep -Eq '[0-9]+' || return 1
+  echo "PASS Huawei install and launch smoke QA: $expected"
 }
 smoke(){
   local s=$1 origin
@@ -255,6 +269,10 @@ if [[ $mode == --stage ]]; then echo "Staged $sha; production unchanged"; exit 0
 ci_passed "$sha" || exit 0
 if [[ $(cat "$s/backend") == changed && ( ! -f "$STATE/approve-backend" || $(cat "$STATE/approve-backend") != "$sha" ) ]]; then
   echo "WAITING_MAINTENANCE_APPROVAL: $sha (candidate signed and staged)"
+  exit 0
+fi
+if ! qa_device "$s"; then
+  echo "WAITING_HUAWEI_QA: $sha (device unavailable or smoke failed; production unchanged)"
   exit 0
 fi
 publish "$s"
