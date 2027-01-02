@@ -8,7 +8,7 @@ sales:'M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v6l4 2',
 help:'M6 8a6 6 0 1 1 9 5q-3 1-3 4m0 4v.2',
 home:'M3 10l9-8 9 8v12H3z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',menu:'M2 5h20M2 12h20M2 19h20'}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(e.dataset.icon==='help'?3.6:1.9)+'"><path d="'+icons[e.dataset.icon]+'"/></svg>')
-const VERSION='0.6.7',MAX_DAYS=7
+const VERSION='0.6.8',MAX_DAYS=7
 const manualOffline=()=>Caja.mode()==='offline'
 const networkAvailable=()=>{try{return typeof Caja.hasNetwork!=='function'||Caja.hasNetwork()}catch{return true}}
 let db=JSON.parse(Caja.read()),busy=false,reader=null,cart={},msg='Conectando…',unlocked=false,rpcSeq=0,waiters=new Map(),page='',fileContext='',batchDraft=null,printer={}
@@ -425,7 +425,7 @@ window.manualUpdateReply=(request,v,newer,error)=>{
  $('otaStatus').textContent=newer?'Hay una actualización disponible.':'No hay una versión superior disponible.';
  $('update').hidden=!newer;
 };
-window.updateReply=(v,newer)=>{if(!manualOffline()&&v&&typeof newer==='boolean')$('update').hidden=!newer}
+window.updateReply=(v,newer)=>{if(manualOffline()||!v||typeof newer!=='boolean')return;$('update').hidden=!newer;$('update').textContent=newer?'¡Actualización disponible! · Actualizar APK':'APK actualizada · v'+esc(v)}
 $('update').onclick=()=>Caja.download()
 $('open').onclick=()=>Caja.online()
 $('logout').onclick=logout
