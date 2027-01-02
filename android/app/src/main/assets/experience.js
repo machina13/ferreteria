@@ -20,3 +20,50 @@ document.addEventListener('touchend',e=>{if(!drawerTouchStart||e.changedTouches.
 const baseDraw=draw;
 draw=function(){baseDraw();const allowed=db.uid&&!db.loggedOut&&unlocked&&db.admin;document.getElementById('managementToggle').hidden=!allowed;const out=document.getElementById('recent-sales');out.replaceChildren();if(!db.uid||db.loggedOut||!unlocked){out.textContent='Inicia sesión y sincroniza para consultar.';return}for(const t of ticketList().slice(0,5)){const item=document.createElement('div');item.className='recent-item';const label=document.createElement('span');label.textContent=t.ref||'Voucher local';const detail=document.createElement('small');detail.textContent=t.status+' · '+format(t.date);label.append(detail);const amount=document.createElement('b');amount.textContent=money(t.total);item.append(label,amount);out.append(item)}if(!out.children.length)out.textContent='No hay movimientos registrados.'};
 draw();
+
+
+/* Normalización interna de fotografías de SKU: JPG optimizado antes de subir. */
+const aurisImageJobs=new WeakMap();
+async function aurisNormalizeSkuImage(input){
+ const file=input.files?.[0];if(!file)return;
+ const name=(file.name||'').toLowerCase(),imageLike=file.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(name);
+ if(!imageLike)return;
+ if(file.size>30*1024*1024){AurisUI.notice('La imagen supera 30 MB. Reduce su tamaño e inténtalo nuevamente.');input.value='';return}
+ input.disabled=true;input.setAttribute('aria-busy','true');
+ const job=(async()=>{
+  let bitmap;
+  try{
+   if(typeof createImageBitmap!=='function')throw new Error('Este dispositivo no permite procesar la imagen automáticamente.');
+   bitmap=await createImageBitmap(file);
+   const max=1600,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+   const canvas=document.createElement('canvas');
+   canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   const ctx=canvas.getContext('2d',{alpha:false});
+   if(!ctx)throw new Error('No se pudo preparar la imagen.');
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+   const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('No se pudo convertir la imagen.')),'image/jpeg',.86));
+   const base=(file.name||'producto').replace(/\.[^.]+$/,'').replace(/[^a-z0-9_-]+/gi,'-').slice(0,70)||'producto';
+   const normalized=new File([blob],base+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
+   const transfer=new DataTransfer();transfer.items.add(normalized);input.files=transfer.files;
+   input.dataset.aurisImageReady='1';
+   input.dispatchEvent(new Event('auris:image-ready',{bubbles:true}));
+   AurisUI.notice('Fotografía optimizada automáticamente en JPG.');
+  }catch(error){
+   input.value='';delete input.dataset.aurisImageReady;
+   AurisUI.notice('No se pudo procesar esta imagen. Prueba con JPG o PNG. '+(error?.message||''));
+  }finally{if(bitmap)bitmap.close();input.disabled=false;input.removeAttribute('aria-busy')}
+ })();
+ aurisImageJobs.set(input,job);await job;
+}
+document.addEventListener('change',event=>{
+ const input=event.target;
+ if(input instanceof HTMLInputElement&&input.type==='file')aurisNormalizeSkuImage(input);
+},true);
+document.addEventListener('submit',async event=>{
+ const form=event.target;
+ if(!(form instanceof HTMLFormElement))return;
+ const pending=[...form.querySelectorAll('input[type="file"]')].map(x=>aurisImageJobs.get(x)).filter(Boolean);
+ if(!pending.length)return;
+ event.preventDefault();await Promise.all(pending);
+ if(form.isConnected)form.requestSubmit(event.submitter||undefined);
+},true);
