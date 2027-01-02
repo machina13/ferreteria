@@ -46,8 +46,8 @@ async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(
  assert.equal(js('VERSION'),'0.6.12');
  js('panel()');assert(js("$('content').innerHTML.includes('Buscar actualizaciones')"));
  js('updateMenu()');assert(js("page==='updates'&&$('otaCheck').disabled&&$('otaInstall').hidden"));
- js("window.manualUpdateReply(String(updateRequest),'0.6.12',true,'')");
- assert(js("$('otaAvailable').textContent==='0.6.12'&&!$('otaInstall').hidden&&!$('otaCheck').disabled"));
+ js("window.manualUpdateReply(String(updateRequest),'0.6.13',true,'')");
+ assert(js("$('otaAvailable').textContent==='0.6.13'&&!$('otaInstall').hidden&&!$('otaCheck').disabled"));
  js("$('otaInstall').onclick()");assert(js("calls.some(c=>c[0]==='download')"));
  js("checkUpdates();window.manualUpdateReply(String(updateRequest),'0.6.12',false,'')");
  assert(js("$('otaInstall').hidden&&$('otaStatus').textContent.includes('No hay')"));
