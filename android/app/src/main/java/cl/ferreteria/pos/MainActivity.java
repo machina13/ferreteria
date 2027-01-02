@@ -40,7 +40,9 @@ public class MainActivity extends Activity {
  public void onCreate(Bundle b){
   super.onCreate(b);
   if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)WebView.setWebContentsDebuggingEnabled(true);
-  root=new LinearLayout(this);root.setOrientation(1);root.setFitsSystemWindows(true);setContentView(root);
+  getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+  root=new LinearLayout(this);root.setOrientation(1);root.setFitsSystemWindows(false);setContentView(root);
   startLocal();
  }
  protected void onActivityResult(int r,int code,Intent data){
