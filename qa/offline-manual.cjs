@@ -43,13 +43,13 @@ const js=s=>vm.runInContext(s,context);
 async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(r=>setTimeout(r,10))}throw Error('timeout: '+s)}
 (async()=>{
  load();await wait("!busy&&msg==='Conectado'&&unlocked");
- assert.equal(js('VERSION'),'0.6.12');
+ assert.equal(js('VERSION'),'0.6.13');
  js('panel()');assert(js("$('content').innerHTML.includes('Buscar actualizaciones')"));
  js('updateMenu()');assert(js("page==='updates'&&$('otaCheck').disabled&&$('otaInstall').hidden"));
- js("window.manualUpdateReply(String(updateRequest),'0.6.13',true,'')");
- assert(js("$('otaAvailable').textContent==='0.6.13'&&!$('otaInstall').hidden&&!$('otaCheck').disabled"));
+ js("window.manualUpdateReply(String(updateRequest),'0.6.14',true,'')");
+ assert(js("$('otaAvailable').textContent==='0.6.14'&&!$('otaInstall').hidden&&!$('otaCheck').disabled"));
  js("$('otaInstall').onclick()");assert(js("calls.some(c=>c[0]==='download')"));
- js("checkUpdates();window.manualUpdateReply(String(updateRequest),'0.6.12',false,'')");
+ js("checkUpdates();window.manualUpdateReply(String(updateRequest),'0.6.13',false,'')");
  assert(js("$('otaInstall').hidden&&$('otaStatus').textContent.includes('No hay')"));
  js("checkUpdates();window.manualUpdateReply(String(updateRequest),'',false,'Error de red')");
  assert(js("$('otaInstall').hidden&&!$('otaCheck').disabled&&$('otaStatus').textContent==='Error de red'"));
