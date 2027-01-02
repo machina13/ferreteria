@@ -1,8 +1,10 @@
 # Ferretería — AURIS POS con Odoo Community
 
-Sistema de punto de venta e inventario para una ferretería, con portal web en español y aplicación Android v0.6.7. El servidor central usa Odoo Community 19 y PostgreSQL; la caja móvil trabaja aun cuando el servidor está apagado.
+Sistema de punto de venta e inventario para una ferretería, con portal web en español y aplicación Android v0.6.8. El servidor central usa Odoo Community 19 y PostgreSQL; la caja móvil trabaja aun cuando el servidor está apagado.
 
 ## Funcionalidades
+
+- Actualizaciones: la APK consulta el manifiesto OTA y avisa cuando hay una versión nueva; la instalación conserva la verificación de firma y checksum. El portal web comprueba cada minuto si se publicó un build nuevo y ofrece recargar sin forzar la salida durante una venta.
 
 - Venta, búsqueda por SKU/código de barras, consulta de stock y precio.
 - Emisión, cobro y entrega de vouchers; registro de operaciones por usuario.
@@ -51,6 +53,10 @@ La prueba usa un servidor simulado y datos ficticios. Los scripts Odoo deben eje
 Este repositorio no incluye contraseñas, claves de firma, certificados privados, bases de datos del comercio ni URLs/IPs de despliegue personales. La APK de producción se distribuye por separado y conserva su firma original. Los builds de desarrollo generados aquí no reemplazan una APK de producción con otra clave.
 
 El módulo Odoo declara LGPL-3. Los componentes de terceros conservan sus avisos; no se ha añadido una licencia general nueva para el código propio de Android/portal.
+
+### QA 0.6.8
+- APK `versionCode=16`, versión `0.6.8`; el manifiesto de producción `web/portal/descargas/version.json` debe generarse con SHA-256 y tamaño reales de la APK firmada. `version.json.example` es solo plantilla y no habilita OTA por sí sola.
+- Portal web: cada publicación debe actualizar `meta[name=auris-build]` en `web/portal/index.html`; la página compara ese marcador con el HTML servido y ofrece recarga cuando cambia. Nginx sirve los recursos con `Cache-Control: no-cache`.
 
 ### QA 0.6.7
 - Reposición manual: stock físico al momento de inicializar = objetivo 100%, mínimo 20% redondeado hacia arriba según unidad. No disminuye con las ventas. Comprar la diferencia y validar recepción.
