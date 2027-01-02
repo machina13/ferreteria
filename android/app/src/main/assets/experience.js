@@ -12,6 +12,7 @@ function openManagementDrawer(){if(!(db.uid&&!db.loggedOut&&unlocked&&db.admin))
 document.getElementById('managementToggle').addEventListener('click',()=>document.getElementById('managementDrawer').hidden?openManagementDrawer():closeManagementDrawer());
 document.getElementById('managementClose').addEventListener('click',closeManagementDrawer);
 document.getElementById('drawerBackdrop').addEventListener('click',closeManagementDrawer);
+document.getElementById('managementDrawer').addEventListener('click',e=>{if(e.target.closest('button[onclick]'))closeManagementDrawer()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeManagementDrawer()});
 let drawerTouchStart=null;
 document.addEventListener('touchstart',e=>{if(e.touches.length===1)drawerTouchStart={x:e.touches[0].clientX,y:e.touches[0].clientY,open:!document.getElementById('managementDrawer').hidden}},{passive:true});
