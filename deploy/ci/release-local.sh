@@ -85,7 +85,7 @@ PY
   qa_backend "$s" "${sha:0:12}"
   local versions code version
   versions=$(live_version)
-  read -r code version < <(python3 - "$versions" "$STATE/issued.json" <<'PY'
+  read -r code version < <(python3 - "$versions" "$STATE/issued.json" "$s/source/android/app/build.gradle" <<'PY'
 import re,sys,json,pathlib
 s=sys.argv[1]; c=int(re.search("versionCode='([0-9]+)'",s)[1]); v=re.search("versionName='([0-9]+[.][0-9]+[.][0-9]+)'",s)[1]
 p=pathlib.Path(sys.argv[2])
@@ -94,7 +94,11 @@ if p.exists():
  if x['versionCode']>c: c=x['versionCode'];v=x['version']
 a,b,d=map(int,v.split('.'))
 if c>=2100000000: raise SystemExit("versionCode limit")
-print(c+1,f'{a}.{b}.{d+1}')
+g=pathlib.Path(sys.argv[3]).read_text()
+sc=int(re.search(r"aurisVersionCode'\)\.orElse\('([0-9]+)'",g)[1])
+sv=re.search(r"aurisVersionName'\)\.orElse\('([0-9.]+)'",g)[1]
+nv=max((a,b,d+1),tuple(map(int,sv.split('.'))))
+print(max(c+1,sc),'.'.join(map(str,nv)))
 PY
 )
   cp -a "$s/source/android/." "$s/build/"
@@ -249,4 +253,8 @@ fi
 if [[ $mode == --stage ]]; then echo "Staged $sha; production unchanged"; exit 0; fi
 [[ $(main_sha) == "$sha" ]] || { echo "main advanced; discard candidate"; exit 0; }
 ci_passed "$sha" || exit 0
+if [[ $(cat "$s/backend") == changed && ( ! -f "$STATE/approve-backend" || $(cat "$STATE/approve-backend") != "$sha" ) ]]; then
+  echo "WAITING_MAINTENANCE_APPROVAL: $sha (candidate signed and staged)"
+  exit 0
+fi
 publish "$s"
