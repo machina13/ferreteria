@@ -35,7 +35,7 @@ function load(){
    }
    setTimeout(()=>context.rpcReply(Number(id),JSON.stringify({result:answer}),''),1);
   },
-  version:()=>calls.push(['version']),online:()=>calls.push(['online'])
+  version:()=>calls.push(['version']),online:()=>calls.push(['online']),checkUpdate:id=>calls.push(['checkUpdate',id]),download:()=>calls.push(['download'])
  };
  vm.runInContext(src,context);
 }
@@ -44,6 +44,19 @@ async function wait(s){for(let i=0;i<100;i++){if(js(s))return;await new Promise(
 (async()=>{
  load();await wait("!busy&&msg==='Conectado'&&unlocked");
  assert.equal(js('VERSION'),'0.6.7');
+ js('panel()');assert(js("$('content').innerHTML.includes('Buscar actualizaciones')"));
+ js('updateMenu()');assert(js("page==='updates'&&$('otaCheck').disabled&&$('otaInstall').hidden"));
+ js("window.manualUpdateReply(String(updateRequest),'0.6.8',true,'')");
+ assert(js("$('otaAvailable').textContent==='0.6.8'&&!$('otaInstall').hidden&&!$('otaCheck').disabled"));
+ js("$('otaInstall').onclick()");assert(js("calls.some(c=>c[0]==='download')"));
+ js("checkUpdates();window.manualUpdateReply(String(updateRequest),'0.6.7',false,'')");
+ assert(js("$('otaInstall').hidden&&$('otaStatus').textContent.includes('No hay')"));
+ js("checkUpdates();window.manualUpdateReply(String(updateRequest),'',false,'Error de red')");
+ assert(js("$('otaInstall').hidden&&!$('otaCheck').disabled&&$('otaStatus').textContent==='Error de red'"));
+ put('mode','offline');js('window.otaBaseline=calls.length;checkUpdates()');
+ assert(js("calls.length===otaBaseline&&$('otaInstall').hidden&&$('otaStatus').textContent.includes('Sin conexión')"));
+ put('mode','public');js("$('panel').close()");
+ console.log('PASS: OTA manual menu, newer/current version, install, network error and offline');
  await js("$('offlineToggle').onclick()");assert.equal(js("$('state').textContent"),'Offline manual');assert.equal(js("$('connection').value"),'offline');assert(js("$('refresh').disabled"));
  await js("shop();$('q').value='F001';list();add(1,1);window.accept=false;issue()");assert(js("pending().length===0&&Object.keys(cart).length===1"));js("window.accept=true;cart={};");
  await js("window.baseline=calls.length;listeners.online();timers.forEach(f=>f());shop();$('q').value='F001';list();add(1,1);(async()=>{await issue();payForm();await payCommit();await confirmDelivery()})()");

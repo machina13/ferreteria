@@ -392,7 +392,7 @@ function thermalReceipt(){let t=ticketByKey(window.currentTicket);if(t)sendTherm
 function testPrinter(){if(!savePrinter())return;show('Prueba de impresión','<h3>AURIS SPA</h3><p>Prueba de impresora '+esc(printer.paper)+' mm</p><p>'+esc(format(stamp()))+'</p>');sendThermal('AURIS SPA\nPRUEBA DE IMPRESION\nPapel '+printer.paper+' mm\n'+format(stamp()))}
 function panel(){
  if(!access())return
- show('Panel de control',btn('Buscar','catalog(\'buscar\')')+btn('Mis ventas','historyList()')+btn('Gestión comercial y caja','Caja.online()')+btn('Estado del sistema',"show('Estado del sistema','<p>'+esc(msg)+'</p><p>Conexión: '+esc(Caja.mode())+'</p><p>Operaciones pendientes: '+pending().length+'</p>')")+btn('Consultar vouchers',"historyList('all')")+btn('Inventario','inventory()')+btn('Productos registrados',"catalog('buscar',true)")+btn('Ventas y reportes','reports()')+btn('Operaciones pendientes','pendingList()')+btn('Configuración de impresoras','printerForm()')+btn('Ayuda',"show('Ayuda','<p>Consulta ventas, inventario y operaciones desde el panel de control.</p>')")+btn('Pruebas y plantillas Excel','workbookMenu064()')+(db.admin?btn('Usuarios y perfiles','users060()'):''))
+ show('Panel de control',btn('Buscar','catalog(\'buscar\')')+btn('Mis ventas','historyList()')+btn('Gestión comercial y caja','Caja.online()')+btn('Estado del sistema',"show('Estado del sistema','<p>'+esc(msg)+'</p><p>Conexión: '+esc(Caja.mode())+'</p><p>Operaciones pendientes: '+pending().length+'</p>')")+btn('Consultar vouchers',"historyList('all')")+btn('Inventario','inventory()')+btn('Productos registrados',"catalog('buscar',true)")+btn('Ventas y reportes','reports()')+btn('Operaciones pendientes','pendingList()')+btn('Configuración de impresoras','printerForm()')+btn('Ayuda',"show('Ayuda','<p>Consulta ventas, inventario y operaciones desde el panel de control.</p>')")+btn('Pruebas y plantillas Excel','workbookMenu064()')+(db.admin?btn('Usuarios y perfiles','users060()'):'')+btn('Buscar actualizaciones · v'+VERSION,'updateMenu()'))
 }
 async function logout(){
  if(busy)return
@@ -400,6 +400,31 @@ async function logout(){
  if(!await AurisUI.confirm('¿Cerrar la sesión de Odoo y de la caja?'))return
  db.loggedOut=true;unlocked=false;cart={};save();Caja.logout();if($('panel').open)$('panel').close();msg='Sesión cerrada';draw()
 }
+let updateRequest=0,updateTimeout=null,updateReady=false,updateMode='';
+function updateMenu(){
+ show('Buscar actualizaciones','<p>Versión instalada: <b>'+esc(VERSION)+'</b></p><p>Versión disponible: <b id="otaAvailable">Sin consultar</b></p><p id="otaStatus" role="status" aria-live="polite"></p><button type="button" class="row" id="otaCheck">Buscar actualizaciones</button><button type="button" class="print" id="otaInstall" hidden>Actualizar APK</button>','updates');
+ $('otaCheck').onclick=checkUpdates;
+ $('otaInstall').onclick=()=>{if(page!=='updates'||!updateReady||updateMode!==Caja.mode()||manualOffline()||!networkAvailable())return checkUpdates();if(pending().length)return AurisUI.notice('Sincroniza las operaciones pendientes antes de actualizar.');Caja.download()};
+ checkUpdates();
+}
+function checkUpdates(){
+ clearTimeout(updateTimeout);const request=String(++updateRequest);
+ updateReady=false;updateMode=Caja.mode();$('otaInstall').hidden=true;$('otaAvailable').textContent='Sin consultar';$('otaCheck').disabled=false;
+ if(manualOffline()||!networkAvailable()){$('otaStatus').textContent='Sin conexión. Activa Internet o WiFi para buscar actualizaciones.';return}
+ $('otaStatus').textContent='Buscando actualizaciones…';$('otaCheck').disabled=true;
+ updateTimeout=setTimeout(()=>window.manualUpdateReply(request,'',false,'Tiempo de espera agotado. Reintenta.'),30000);
+ try{Caja.checkUpdate(request)}catch{window.manualUpdateReply(request,'',false,'No se pudo iniciar la consulta. Reintenta.')}
+}
+window.manualUpdateReply=(request,v,newer,error)=>{
+ if(String(request)!==String(updateRequest)||page!=='updates')return;
+ clearTimeout(updateTimeout);updateRequest++;$('otaCheck').disabled=false;
+ if(error||updateMode!==Caja.mode()||manualOffline()||!networkAvailable()||!v||typeof newer!=='boolean'){
+  updateReady=false;$('otaInstall').hidden=true;$('otaAvailable').textContent='No disponible';$('otaStatus').textContent=error||'La conexión cambió. Reintenta.';return
+ }
+ $('otaAvailable').textContent=v;updateReady=newer;$('otaInstall').hidden=!newer;
+ $('otaStatus').textContent=newer?'Hay una actualización disponible.':'No hay una versión superior disponible.';
+ $('update').hidden=!newer;
+};
 window.updateReply=(v,newer)=>{if(!manualOffline()&&v&&typeof newer==='boolean')$('update').hidden=!newer}
 $('update').onclick=()=>Caja.download()
 $('open').onclick=()=>Caja.online()

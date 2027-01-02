@@ -176,6 +176,21 @@ public class MainActivity extends Activity {
      }catch(Exception ignored){}
     });
    }
+   @JavascriptInterface public void checkUpdate(String request){
+    if(request==null||!request.matches("[0-9]{1,16}"))return;
+    final String selected=mode;
+    network.execute(()->{
+     String version="",error="";boolean newer=false;
+     try{
+      if("offline".equals(selected)||!selected.equals(mode)||!networkAvailable())throw new IllegalStateException("offline");
+      ApkUpdate.Metadata m=ApkUpdate.metadata(connection.resolve(selected,false));
+      if(!selected.equals(mode))throw new IllegalStateException("connection changed");
+      version=m.version;newer=m.code>ApkUpdate.installedCode(MainActivity.this);
+     }catch(Exception e){error="No se pudo consultar la versión. Revisa la conexión y reintenta.";}
+     final String reply="window.manualUpdateReply("+JSONObject.quote(request)+","+JSONObject.quote(version)+","+newer+","+JSONObject.quote(error)+")";
+     runOnUiThread(()->pos.evaluateJavascript(reply,null));
+    });
+   }
    @JavascriptInterface public void download(){
     runOnUiThread(()->{
      if("offline".equals(mode)){offlineNotice();return;}
