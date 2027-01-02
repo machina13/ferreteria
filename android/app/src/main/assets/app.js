@@ -426,7 +426,8 @@ window.manualUpdateReply=(request,v,newer,error)=>{
  $('update').hidden=!newer;
 };
 window.updateReply=(v,newer)=>{if(manualOffline()||!v||typeof newer!=='boolean')return;$('update').hidden=!newer;$('update').textContent=newer?'¡Actualización disponible! · Actualizar APK':'APK actualizada · v'+esc(v)}
-$('update').onclick=()=>Caja.download()\nsetInterval(()=>{if(!manualOffline()&&networkAvailable())try{Caja.version()}catch{}},60000)
+$('update').onclick=()=>Caja.download()
+setInterval(()=>{if(!manualOffline()&&networkAvailable())try{Caja.version()}catch{}},60000)
 $('open').onclick=()=>Caja.online()
 $('logout').onclick=logout
 $('refresh').onclick=()=>sync()
